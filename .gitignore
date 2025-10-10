@@ -3,3 +3,4 @@
 *.ipynb
 image.png
 results/*
+*.out
