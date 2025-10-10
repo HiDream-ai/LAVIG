@@ -1,0 +1,5 @@
+dataset:
+  path_root: /data/private/datasets
+
+model:
+  path_root: /data/private/models
