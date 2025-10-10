@@ -39,7 +39,8 @@ def chat(samples, method="greedy", think=False, **kwargs):
     elif method == "vcd":
         alpha = kwargs.get("alpha") if kwargs.get("alpha") is not None else 1.0
         beta = kwargs.get("beta") if kwargs.get("beta") is not None else 0.1
-        generate_ids = vcd_generate(model, inputs, max_new_tokens=max_new_tokens, alpha=alpha, beta=beta, custom_generate="./baselines/vcd")
+        custom_generate = kwargs.get("custom_generate") if kwargs.get("custom_generate") is not None else "./baselines/vcd"
+        generate_ids = vcd_generate(model, inputs, max_new_tokens=max_new_tokens, alpha=alpha, beta=beta, custom_generate=custom_generate)
 
     completion_ids = generate_ids[:, inputs["input_ids"].shape[1]:]
     

@@ -18,3 +18,7 @@ baselines:
     max_new_tokens: 2048
     alpha: 1.0
     beta: 0.1
+    custom_generate: ./baselines/vcd
+  opera:
+    max_new_tokens: 2048
+    custom_generate: ./baselines/opera
