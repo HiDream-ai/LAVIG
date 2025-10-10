@@ -36,7 +36,7 @@ def vcd_generate(model, inputs, max_new_tokens=50, custom_generate=None):
     default_output_ids = model.generate(
         inputs=inputs, 
         inputs_cd=inputs_cd,
-        alpha=0.5,
+        alpha=1.0,
         beta=0.1,
         max_new_tokens=max_new_tokens,
         custom_generate=custom_generate,

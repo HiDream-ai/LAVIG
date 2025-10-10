@@ -4,12 +4,11 @@ from transformers import AutoProcessor, AutoModelForImageTextToText
 from baselines.vcd.utils import vcd_generate
 
 import torch
-import asyncio
 from tqdm import tqdm
 import json
 
 
-async def chat(samples, method="greedy", max_new_tokens=2048, think=False):
+def chat(samples, method="greedy", max_new_tokens=2048, think=False):
     messages = []
     for sample in samples:
         sample_messages = process_phd_sample_pair_messages(sample, think=think)
@@ -39,14 +38,14 @@ async def chat(samples, method="greedy", max_new_tokens=2048, think=False):
     return decoded_outputs
 
 
-async def main(method="greedy"):    
-    batch = 4
+def main(method="greedy"):    
+    batch = 8
     subset = phd_ccs
 
     instruct_save_path = f"results/PhD/ccs-InternVL3.5-4B-instruct-{method}.jsonl"
     with open(instruct_save_path, "w") as file:
         for sid in tqdm(range(0, len(subset), batch)):
-            outputs = await chat(subset[sid : min(sid+batch, len(subset))], method=method)
+            outputs = chat(subset[sid : min(sid+batch, len(subset))], method=method)
             for id, output in enumerate(outputs):
                 if id % 2 == 0:
                     result = {"id": sid * 2 + id, "sid": sid + id // 2, "type": "yes", "response": output}
@@ -57,7 +56,7 @@ async def main(method="greedy"):
     think_save_path = f"results/PhD/ccs-InternVL3.5-4B-think-{method}.jsonl"
     with open(think_save_path, "w") as file:
         for sid in tqdm(range(0, len(subset), batch)):
-            outputs = await chat(subset[sid : min(sid+batch, len(subset))], method=method, think=True)
+            outputs = chat(subset[sid : min(sid+batch, len(subset))], method=method, think=True)
             for id, output in enumerate(outputs):
                 if id % 2 == 0:
                     result = {"id": sid * 2 + id, "sid": sid + id // 2, "type": "yes", "response": output}
@@ -102,4 +101,4 @@ if __name__ == "__main__":
         dtype=torch.bfloat16
     )
 
-    asyncio.run(main(method="vcd"))
+    main(method="vcd")

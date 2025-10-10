@@ -3,8 +3,6 @@ from transformers import DynamicCache
 
 def generate(model, generation_config=None, left_padding=None, **kwargs):
     
-    # print("✨ Using VCD Generation ✨")
-    
     inputs = kwargs["inputs"]
     inputs_cd = kwargs["inputs_cd"]
     alpha = kwargs.get("alpha") if kwargs.get("alpha") is not None else 0.5
@@ -46,10 +44,10 @@ def generate(model, generation_config=None, left_padding=None, **kwargs):
         cutoff = torch.log(torch.tensor(beta)) + next_token_logits.max(dim=-1, keepdim=True).values
         diffs = (1 + alpha) * next_token_logits - alpha * next_token_logits_cd
         logits_final = diffs.masked_fill(next_token_logits < cutoff, -float("inf"))
-        next_tokens = torch.argmax(logits_final, dim=-1, keepdim=True)
+        next_tokens = torch.argmax(logits_final, dim=-1)
 
-        finished_mask = finished_mask | (next_tokens.squeeze(-1) == eos_token_id)
-        # next_tokens = torch.where(finished_mask, pad_token_id, next_tokens)
+        finished_mask = finished_mask | (next_tokens == eos_token_id)
+        next_tokens = torch.where(finished_mask, eos_token_id, next_tokens).unsqueeze(-1)
 
         attention_mask = inputs["attention_mask"]
         attention_mask = torch.cat([
