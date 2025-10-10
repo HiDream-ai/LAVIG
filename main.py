@@ -56,7 +56,6 @@ def main(args, config):
     method = args.method
     kwargs = config["baselines"][method]
     batch = args.batch
-    subset = phd_ccs
 
     if args.think:
         save_path = f"results/{args.dataset}/ccs-{args.vlm}-think-{method}.jsonl"
@@ -112,16 +111,18 @@ if __name__ == "__main__":
 
     config = OmegaConf.load("config.yaml")
 
-    data_root = os.path.join(config["dataset"]["path_root"], args.dataset)
-    phd_base, phd_sec, phd_icc, phd_ccs = get_phd_dataset(data_root)
+    if not args.eval:
+        data_root = os.path.join(config["dataset"]["path_root"], args.dataset)
+        phd_base, phd_sec, phd_icc, phd_ccs = get_phd_dataset(data_root)
 
-    model_checkpoint = os.path.join(config["model"]["path_root"], args.vlm)
-    processor = AutoProcessor.from_pretrained(model_checkpoint)
-    model = AutoModelForImageTextToText.from_pretrained(
-        model_checkpoint, 
-        device_map="auto",
-        attn_implementation="flash_attention_2",
-        dtype=torch.bfloat16
-    )
+        model_checkpoint = os.path.join(config["model"]["path_root"], args.vlm)
+        processor = AutoProcessor.from_pretrained(model_checkpoint)
+        model = AutoModelForImageTextToText.from_pretrained(
+            model_checkpoint, 
+            device_map="auto",
+            attn_implementation="flash_attention_2",
+            dtype=torch.bfloat16
+        )
+        subset = phd_ccs
 
     main(args, config)
