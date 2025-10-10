@@ -3,3 +3,18 @@ dataset:
 
 model:
   path_root: /data/private/models
+
+baselines:
+  greedy:
+    max_new_tokens: 2048
+  beam:
+    max_new_tokens: 2048
+    num_beams: 5
+  nucleus:
+    max_new_tokens: 2048
+    top_p: 0.95
+    top_k: 0
+  vcd:
+    max_new_tokens: 2048
+    alpha: 1.0
+    beta: 0.1
