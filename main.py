@@ -4,8 +4,10 @@ from transformers import AutoProcessor, AutoModelForImageTextToText
 from baselines.vcd.utils import vcd_generate
 
 import torch
-from tqdm import tqdm
+import os
 import json
+from tqdm import tqdm
+from argparse import ArgumentParser
 
 
 def chat(samples, method="greedy", think=False, **kwargs):
@@ -49,34 +51,38 @@ def chat(samples, method="greedy", think=False, **kwargs):
     return decoded_outputs
 
 
-def main(method="greedy", **kwargs):    
-    batch = 8
+def main(args, config):    
+    method = args.method
+    kwargs = config["baselines"][method]
+    batch = args.batch
     subset = phd_ccs
 
-    instruct_save_path = f"results/PhD/ccs-InternVL3.5-4B-instruct-{method}.jsonl"
-    with open(instruct_save_path, "w") as file:
-        for sid in tqdm(range(0, len(subset), batch)):
-            outputs = chat(subset[sid : min(sid+batch, len(subset))], method=method, **kwargs)
-            for id, output in enumerate(outputs):
-                if id % 2 == 0:
-                    result = {"id": sid * 2 + id, "sid": sid + id // 2, "type": "yes", "response": output}
-                else:
-                    result = {"id": sid * 2 + id, "sid": sid + id // 2, "type": "no", "response": output}
-                file.write(json.dumps(result) + '\n')
+    instruct_save_path = f"results/{args.dataset}/ccs-{args.vlm}-instruct-{method}.jsonl"
+    if not args.eval:
+        with open(instruct_save_path, "w") as file:
+            for sid in tqdm(range(0, len(subset), batch)):
+                outputs = chat(subset[sid : min(sid+batch, len(subset))], method=method, **kwargs)
+                for id, output in enumerate(outputs):
+                    if id % 2 == 0:
+                        result = {"id": sid * 2 + id, "sid": sid + id // 2, "type": "yes", "response": output}
+                    else:
+                        result = {"id": sid * 2 + id, "sid": sid + id // 2, "type": "no", "response": output}
+                    file.write(json.dumps(result) + '\n')
 
-    think_save_path = f"results/PhD/ccs-InternVL3.5-4B-think-{method}.jsonl"
-    with open(think_save_path, "w") as file:
-        for sid in tqdm(range(0, len(subset), batch)):
-            outputs = chat(subset[sid : min(sid+batch, len(subset))], method=method, think=True, **kwargs)
-            for id, output in enumerate(outputs):
-                if id % 2 == 0:
-                    result = {"id": sid * 2 + id, "sid": sid + id // 2, "type": "yes", "response": output}
-                else:
-                    result = {"id": sid * 2 + id, "sid": sid + id // 2, "type": "no", "response": output}
-                file.write(json.dumps(result) + '\n')
+    think_save_path = f"results/{args.dataset}/ccs-{args.vlm}-think-{method}.jsonl"
+    if not args.eval:
+        with open(think_save_path, "w") as file:
+            for sid in tqdm(range(0, len(subset), batch)):
+                outputs = chat(subset[sid : min(sid+batch, len(subset))], method=method, think=True, **kwargs)
+                for id, output in enumerate(outputs):
+                    if id % 2 == 0:
+                        result = {"id": sid * 2 + id, "sid": sid + id // 2, "type": "yes", "response": output}
+                    else:
+                        result = {"id": sid * 2 + id, "sid": sid + id // 2, "type": "no", "response": output}
+                    file.write(json.dumps(result) + '\n')
 
 
-    save_path = f"results/PhD/ccs-InternVL3.5-4B-instruct-{method}.jsonl"
+    save_path = f"results/{args.dataset}/ccs-{args.vlm}-instruct-{method}.jsonl"
     acc = 0
     with open(save_path, "r") as file:
         results = [json.loads(line) for line in file.readlines()]
@@ -87,7 +93,7 @@ def main(method="greedy", **kwargs):
 
     print(acc, len(results), acc / len(results))
 
-    save_path = f"results/PhD/ccs-InternVL3.5-4B-think-{method}.jsonl"
+    save_path = f"results/{args.dataset}/ccs-{args.vlm}-think-{method}.jsonl"
     acc = 0
     with open(save_path, "r") as file:
         results = [json.loads(line) for line in file.readlines()]
@@ -100,12 +106,20 @@ def main(method="greedy", **kwargs):
 
 
 if __name__ == "__main__":
+    parser = ArgumentParser()
+    parser.add_argument("--method", type=str, default="greedy")
+    parser.add_argument("--dataset", type=str, default="PhD")
+    parser.add_argument("--vlm", type=str, default="InternVL3.5-4B-HF")
+    parser.add_argument("--batch", type=int, default=8)
+    parser.add_argument("--eval", action="store_true")
+    args = parser.parse_args() 
+
     config = OmegaConf.load("config.yaml")
 
-    data_root = f"{config["dataset"]["path_root"]}/PhD"
+    data_root = os.path.join(config["dataset"]["path_root"], args.dataset)
     phd_base, phd_sec, phd_icc, phd_ccs = get_phd_dataset(data_root)
 
-    model_checkpoint = f"{config["model"]["path_root"]}/InternVL3.5-4B-HF"
+    model_checkpoint = os.path.join(config["model"]["path_root"], args.vlm)
     processor = AutoProcessor.from_pretrained(model_checkpoint)
     model = AutoModelForImageTextToText.from_pretrained(
         model_checkpoint, 
@@ -114,5 +128,4 @@ if __name__ == "__main__":
         dtype=torch.bfloat16
     )
 
-    method = "beam"
-    main(method, kwargs=config["baselines"][method])
+    main(args, config)
