@@ -57,51 +57,45 @@ def main(args, config):
     batch = args.batch
     subset = phd_ccs
 
-    instruct_save_path = f"results/{args.dataset}/ccs-{args.vlm}-instruct-{method}.jsonl"
-    if not args.eval:
-        with open(instruct_save_path, "w") as file:
-            for sid in tqdm(range(0, len(subset), batch)):
-                outputs = chat(subset[sid : min(sid+batch, len(subset))], method=method, **kwargs)
-                for id, output in enumerate(outputs):
-                    if id % 2 == 0:
-                        result = {"id": sid * 2 + id, "sid": sid + id // 2, "type": "yes", "response": output}
-                    else:
-                        result = {"id": sid * 2 + id, "sid": sid + id // 2, "type": "no", "response": output}
-                    file.write(json.dumps(result) + '\n')
-
-    think_save_path = f"results/{args.dataset}/ccs-{args.vlm}-think-{method}.jsonl"
-    if not args.eval:
-        with open(think_save_path, "w") as file:
-            for sid in tqdm(range(0, len(subset), batch)):
-                outputs = chat(subset[sid : min(sid+batch, len(subset))], method=method, think=True, **kwargs)
-                for id, output in enumerate(outputs):
-                    if id % 2 == 0:
-                        result = {"id": sid * 2 + id, "sid": sid + id // 2, "type": "yes", "response": output}
-                    else:
-                        result = {"id": sid * 2 + id, "sid": sid + id // 2, "type": "no", "response": output}
-                    file.write(json.dumps(result) + '\n')
-
-
-    save_path = f"results/{args.dataset}/ccs-{args.vlm}-instruct-{method}.jsonl"
-    acc = 0
-    with open(save_path, "r") as file:
-        results = [json.loads(line) for line in file.readlines()]
-        for item in results:
-            answer = item["response"].lower().strip()
-            if answer.split(item["type"])[0] == "":
-                acc += 1
-
-    print(acc, len(results), acc / len(results))
-
-    save_path = f"results/{args.dataset}/ccs-{args.vlm}-think-{method}.jsonl"
-    acc = 0
-    with open(save_path, "r") as file:
-        results = [json.loads(line) for line in file.readlines()]
-        for item in results:
-            answer = item["response"].lower().split("</think>")[-1].strip("\n")
-            if answer.split(item["type"])[0] == "":
-                acc += 1
-
+    if args.think:
+        save_path = f"results/{args.dataset}/ccs-{args.vlm}-think-{method}.jsonl"
+        if not args.eval:
+            with open(save_path, "w") as file:
+                for sid in tqdm(range(0, len(subset), batch)):
+                    outputs = chat(subset[sid : min(sid+batch, len(subset))], method=method, think=True, **kwargs)
+                    for id, output in enumerate(outputs):
+                        if id % 2 == 0:
+                            result = {"id": sid * 2 + id, "sid": sid + id // 2, "type": "yes", "response": output}
+                        else:
+                            result = {"id": sid * 2 + id, "sid": sid + id // 2, "type": "no", "response": output}
+                        file.write(json.dumps(result) + '\n')
+        acc = 0
+        with open(save_path, "r") as file:
+            results = [json.loads(line) for line in file.readlines()]
+            for item in results:
+                answer = item["response"].lower().split("</think>")[-1].strip("\n")
+                if answer.split(item["type"])[0] == "":
+                    acc += 1
+    else:
+        save_path = f"results/{args.dataset}/ccs-{args.vlm}-instruct-{method}.jsonl"
+        if not args.eval:
+            with open(save_path, "w") as file:
+                for sid in tqdm(range(0, len(subset), batch)):
+                    outputs = chat(subset[sid : min(sid+batch, len(subset))], method=method, **kwargs)
+                    for id, output in enumerate(outputs):
+                        if id % 2 == 0:
+                            result = {"id": sid * 2 + id, "sid": sid + id // 2, "type": "yes", "response": output}
+                        else:
+                            result = {"id": sid * 2 + id, "sid": sid + id // 2, "type": "no", "response": output}
+                        file.write(json.dumps(result) + '\n')
+        acc = 0
+        with open(save_path, "r") as file:
+            results = [json.loads(line) for line in file.readlines()]
+            for item in results:
+                answer = item["response"].lower().strip()
+                if answer.split(item["type"])[0] == "":
+                    acc += 1
+                    
     print(acc, len(results), acc / len(results))
 
 
@@ -112,6 +106,7 @@ if __name__ == "__main__":
     parser.add_argument("--vlm", type=str, default="InternVL3.5-4B-HF")
     parser.add_argument("--batch", type=int, default=8)
     parser.add_argument("--eval", action="store_true")
+    parser.add_argument("--think", action="store_true")
     args = parser.parse_args() 
 
     config = OmegaConf.load("config.yaml")
