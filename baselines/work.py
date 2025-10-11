@@ -77,18 +77,22 @@ def generate_completion_ids(model, processor, method, messages, **kwargs):
     elif method == "inter":
         # kwargs
         custom_generate = kwargs.get("custom_generate") if kwargs.get("custom_generate") is not None else None
+        beta = kwargs.get("beta") if kwargs.get("beta") is not None else 0.1
+        var_k = kwargs.get("var_k") if kwargs.get("var_k") is not None else 1.0
         # inputs
         inputs = process_input(processor, messages, model.device)
-        messages_just_q = []
+        messages_no_text = []
         for message in messages:
-            message_just_q = message.copy()
-            message_just_q[-1]["content"][-1]["text"] = ""
-            messages_just_q.append(message_just_q)
-        inputs_just_q = process_input(processor, messages_just_q, model.device)
+            message_no_text = message.copy()
+            message_no_text[-1]["content"][-1]["text"] = ""
+            messages_no_text.append(message_no_text)
+        inputs_no_text = process_input(processor, messages_no_text, model.device)
         # generation
         generate_ids = model.generate(
             inputs=inputs, 
-            inputs_just_q=inputs_just_q, 
+            inputs_no_text=inputs_no_text, 
+            beta=beta,
+            var_k=var_k,
             max_new_tokens=max_new_tokens, 
             custom_generate=custom_generate
         )
