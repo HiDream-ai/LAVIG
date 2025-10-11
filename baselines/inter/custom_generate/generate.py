@@ -34,6 +34,7 @@ def generate(model, generation_config=None, left_padding=None, **kwargs):
     past_key_values_no_image = DynamicCache(config=model.config)
     past_key_values_no_all = DynamicCache(config=model.config)
     cache_position = torch.arange(inputs["input_ids"].shape[1], dtype=torch.int64, device=model.device)
+    cache_position_no_text = torch.arange(inputs_no_text["input_ids"].shape[1], dtype=torch.int64, device=model.device)
     finished_mask = torch.zeros(inputs["input_ids"].shape[0], dtype=torch.bool, device=model.device)
     eos_token_id = model.config.text_config.eos_token_id
 
@@ -43,11 +44,11 @@ def generate(model, generation_config=None, left_padding=None, **kwargs):
         # inter
         logits = model(**inputs, cache_position=cache_position, past_key_values=past_key_values, use_cache=True).logits
         next_token_logits = logits[:, -1, :]
-        logits_no_text = model(**inputs_no_text, cache_position=cache_position, past_key_values=past_key_values_no_text, use_cache=True).logits
+        logits_no_text = model(**inputs_no_text, cache_position=cache_position_no_text, past_key_values=past_key_values_no_text, use_cache=True).logits
         next_token_logits_no_text = logits_no_text[:, -1, :]
         logits_no_image = model(**inputs_no_image, cache_position=cache_position, past_key_values=past_key_values_no_image, use_cache=True).logits
         next_token_logits_no_image = logits_no_image[:, -1, :]
-        logits_no_all = model(**inputs_no_all, cache_position=cache_position, past_key_values=past_key_values_no_all, use_cache=True).logits
+        logits_no_all = model(**inputs_no_all, cache_position=cache_position_no_text, past_key_values=past_key_values_no_all, use_cache=True).logits
         next_token_logits_no_all = logits_no_all[:, -1, :]
 
         cutoff = torch.log(torch.tensor(beta)) + next_token_logits.max(dim=-1, keepdim=True).values
@@ -72,6 +73,7 @@ def generate(model, generation_config=None, left_padding=None, **kwargs):
         inputs_no_image = { "input_ids": next_tokens, "attention_mask": attention_mask }
         inputs_no_all = { "input_ids": next_tokens, "attention_mask": attention_mask }
         cache_position = cache_position[-1:] + 1
+        cache_position_no_text = cache_position_no_text[-1:] + 1
 
         output_ids = torch.cat((output_ids, next_tokens), dim=-1)
             
