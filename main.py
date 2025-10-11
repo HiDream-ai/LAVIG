@@ -1,7 +1,7 @@
 from omegaconf import OmegaConf
 from data.phd import *
 from transformers import AutoProcessor, AutoModelForImageTextToText
-from baselines.vcd.utils import vcd_generate
+from baselines.work import generate_completion_ids
 
 import torch
 import os
@@ -16,33 +16,7 @@ def chat(samples, method="greedy", think=False, **kwargs):
         sample_messages = process_phd_sample_pair_messages(sample, think=think)
         messages.extend(sample_messages)
 
-    max_new_tokens = kwargs.get("max_new_tokens") if kwargs.get("max_new_tokens") is not None else 2048
-
-    inputs = processor.apply_chat_template(
-        messages, 
-        tokenize=True, 
-        add_generation_prompt=True, 
-        return_dict=True, 
-        return_tensors="pt",
-        padding=True
-    ).to(model.device, dtype=torch.bfloat16)
-
-    if method == "greedy":
-        generate_ids = model.generate(**inputs, max_new_tokens=max_new_tokens)
-    elif method == "beam":
-        num_beams = kwargs.get("num_beams") if kwargs.get("num_beams") is not None else 1
-        generate_ids = model.generate(**inputs, max_new_tokens=max_new_tokens, num_beams=num_beams)
-    elif method == "nucleus":
-        top_p = kwargs.get("top_p") if kwargs.get("top_p") is not None else 0.95
-        top_k = kwargs.get("top_k") if kwargs.get("top_k") is not None else 0
-        generate_ids = model.generate(**inputs, max_new_tokens=max_new_tokens, top_p=top_p, top_k=top_k)
-    elif method == "vcd":
-        alpha = kwargs.get("alpha") if kwargs.get("alpha") is not None else 1.0
-        beta = kwargs.get("beta") if kwargs.get("beta") is not None else 0.1
-        custom_generate = kwargs.get("custom_generate") if kwargs.get("custom_generate") is not None else "./baselines/vcd"
-        generate_ids = vcd_generate(model, inputs, max_new_tokens=max_new_tokens, alpha=alpha, beta=beta, custom_generate=custom_generate)
-
-    completion_ids = generate_ids[:, inputs["input_ids"].shape[1]:]
+    completion_ids = generate_completion_ids(model, processor, method, messages, **kwargs)
     
     decoded_outputs = processor.batch_decode(
         completion_ids, 
