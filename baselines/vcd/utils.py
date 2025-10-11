@@ -27,19 +27,3 @@ def add_diffusion_noise(image_tensor, noise_step):
     image_tensor_cd = q_x(noisy_image,noise_step) 
 
     return image_tensor_cd
-
-
-def vcd_generate(model, inputs, max_new_tokens=50, alpha=1.0, beta=0.1, custom_generate=None):
-    inputs_cd = inputs.copy()
-    inputs_cd["pixel_values"] = add_diffusion_noise(inputs_cd["pixel_values"], 500)
-
-    default_output_ids = model.generate(
-        inputs=inputs, 
-        inputs_cd=inputs_cd,
-        alpha=alpha,
-        beta=beta,
-        max_new_tokens=max_new_tokens,
-        custom_generate=custom_generate,
-    )
-
-    return default_output_ids

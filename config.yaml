@@ -22,3 +22,6 @@ baselines:
   opera:
     max_new_tokens: 2048
     custom_generate: ./baselines/opera
+  inter:
+    max_new_tokens: 2048
+    custom_generate: ./baselines/inter
