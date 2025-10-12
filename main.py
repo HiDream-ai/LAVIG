@@ -2,8 +2,8 @@ from omegaconf import OmegaConf
 from data.phd import *
 from transformers import AutoProcessor, AutoModelForImageTextToText, set_seed
 from baselines.decoding import generate_completion_ids
-from random import random
 
+import random
 import torch
 import numpy as np
 import os
