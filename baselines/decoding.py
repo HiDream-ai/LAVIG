@@ -77,15 +77,16 @@ def generate_completion_ids(model, processor, method, messages, **kwargs):
 
     elif method == "vaf":
         # kwargs
-        layer_lower_bound = kwargs.get("layer_lower_bound") if kwargs.get("layer_lower_bound") is not None else 10
-        layer_upper_bound = kwargs.get("layer_upper_bound") if kwargs.get("layer_upper_bound") is not None else 16
+        start_image_token_id = processor.start_image_token_id
+        end_image_token_id = processor.end_image_token_id
+        custom_generate = kwargs.get("custom_generate") if kwargs.get("custom_generate") is not None else None
         # inputs
         inputs = process_input(processor, messages, model.device)
         # generation
         generate_ids = model.generate(
             inputs=inputs, 
-            layer_lower_bound=layer_lower_bound,
-            layer_upper_bound=layer_upper_bound,
+            start_image_token_id=start_image_token_id,
+            end_image_token_id=end_image_token_id,
             max_new_tokens=max_new_tokens,
             custom_generate=custom_generate
         )

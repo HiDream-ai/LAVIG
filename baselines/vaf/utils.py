@@ -12,13 +12,11 @@ class AttnAdapter(Qwen3Attention):
 
     def __init__(self, config: Qwen3Config, layer_idx: int, alpha: float, beta: float):
         super().__init__(config, layer_idx)
-        self.enh_para = alpha
-        self.sup_para = beta
+        self.enh_para = 1 + alpha
+        self.sup_para = 1 - beta
 
     def forward(
         self,
-        sys_len: int, 
-        img_len: int,
         hidden_states: torch.Tensor,
         position_embeddings: tuple[torch.Tensor, torch.Tensor],
         attention_mask: Optional[torch.Tensor],
@@ -48,19 +46,25 @@ class AttnAdapter(Qwen3Attention):
 
         attn_weights = torch.matmul(query_states, key_states.transpose(2, 3)) / math.sqrt(self.head_dim)
 
-        if q_len > sys_len+img_len:
-            attn_weights[:, :, sys_len+img_len:, sys_len:sys_len+img_len] = self.enh_para * attn_weights[:, :, sys_len+img_len:, sys_len:sys_len+img_len]
-            attn_weights[:, :, sys_len+img_len:, :sys_len] = self.sup_para * attn_weights[:, :, sys_len+img_len:, :sys_len]
-        else:
-            attn_weights[:, :, :, sys_len:sys_len+img_len] = self.enh_para * attn_weights[:, :, :, sys_len:sys_len+img_len]
-            attn_weights[:, :, :, :sys_len] = self.sup_para * attn_weights[:, :, :, :sys_len]
+        sys_lens = kwargs.get("system_prompt_length").tolist()
+        img_lens = kwargs.get("image_prompt_length").tolist()
 
+        if q_len != 1:
+            for id, (sys_len, img_len) in enumerate(zip(sys_lens, img_lens)):
+                attn_weights[id, :, sys_len+img_len:, sys_len:sys_len+img_len] = self.enh_para * attn_weights[id, :, sys_len+img_len:, sys_len:sys_len+img_len]
+                attn_weights[id, :, sys_len+img_len:, :sys_len] = self.sup_para * attn_weights[id, :, sys_len+img_len:, :sys_len]
+        else:
+            for id, (sys_len, img_len) in enumerate(zip(sys_lens, img_lens)):
+                attn_weights[id, :, :, sys_len:sys_len+img_len] = self.enh_para * attn_weights[id, :, :, sys_len:sys_len+img_len]
+                attn_weights[id, :, :, :sys_len] = self.sup_para * attn_weights[id, :, :, :sys_len]
+        
         if attention_mask is not None:
             attn_weights = attn_weights + attention_mask
 
         # upcast attention to fp32
         attn_weights = nn.functional.softmax(attn_weights, dim=-1, dtype=torch.float32).to(query_states.dtype)
         attn_output = torch.matmul(attn_weights, value_states)
+        attn_output = attn_output.transpose(1, 2).contiguous()
 
         attn_output = attn_output.reshape(*input_shape, -1).contiguous()
         attn_output = self.o_proj(attn_output)
@@ -75,9 +79,8 @@ def vaf_renew(model, **kwargs):
 
     for i, layer in enumerate(model.model.language_model.layers):
         if i >= layer_lower_bound and i < layer_upper_bound:
-            attn_adap = AttnAdapter(layer.self_attn.config, i, alpha, beta)
+            attn_adap = AttnAdapter(layer.self_attn.config, i, alpha, beta).to(torch.bfloat16).to(model.device)
             attn_adap.load_state_dict(layer.self_attn.state_dict())
-            attn_adap = attn_adap.half().cuda()
             layer.self_attn = attn_adap
             
     return model

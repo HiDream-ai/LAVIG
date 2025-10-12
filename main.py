@@ -96,12 +96,16 @@ def init():
         data_root = os.path.join(config["dataset"]["path_root"], args.dataset)
         phd_base, phd_sec, phd_icc, phd_ccs = get_phd_dataset(data_root)
 
+        attn_implementation = "flash_attention_2"
+        if args.method == "vaf":
+            attn_implementation = "eager"
+
         model_checkpoint = os.path.join(config["model"]["path_root"], args.vlm)
         processor = AutoProcessor.from_pretrained(model_checkpoint)
         model = AutoModelForImageTextToText.from_pretrained(
             model_checkpoint, 
             device_map="auto",
-            attn_implementation="flash_attention_2",
+            attn_implementation=attn_implementation,
             dtype=torch.bfloat16
         )
         subset = phd_ccs

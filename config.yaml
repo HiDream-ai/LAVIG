@@ -27,7 +27,7 @@ baselines:
     alpha: 0.15
     beta: 0.1
     layer_lower_bound: 10
-    layer_upper_bound: 15
+    layer_upper_bound: 16
     custom_generate: ./baselines/vaf
   inter:
     max_new_tokens: 2048
