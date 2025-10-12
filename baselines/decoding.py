@@ -2,6 +2,7 @@ import torch
 
 from baselines.vcd.utils import *
 from baselines.inter.utils import *
+from baselines.vaf.utils import *
 
 
 def process_input(processor, messages, device):
@@ -70,6 +71,21 @@ def generate_completion_ids(model, processor, method, messages, **kwargs):
             inputs_cd=inputs_cd,
             alpha=alpha,
             beta=beta,
+            max_new_tokens=max_new_tokens,
+            custom_generate=custom_generate
+        )
+
+    elif method == "vaf":
+        # kwargs
+        layer_lower_bound = kwargs.get("layer_lower_bound") if kwargs.get("layer_lower_bound") is not None else 10
+        layer_upper_bound = kwargs.get("layer_upper_bound") if kwargs.get("layer_upper_bound") is not None else 16
+        # inputs
+        inputs = process_input(processor, messages, model.device)
+        # generation
+        generate_ids = model.generate(
+            inputs=inputs, 
+            layer_lower_bound=layer_lower_bound,
+            layer_upper_bound=layer_upper_bound,
             max_new_tokens=max_new_tokens,
             custom_generate=custom_generate
         )

@@ -1,7 +1,7 @@
 from omegaconf import OmegaConf
 from data.phd import *
 from transformers import AutoProcessor, AutoModelForImageTextToText
-from baselines.work import generate_completion_ids
+from baselines.decoding import generate_completion_ids
 
 import torch
 import os
@@ -10,7 +10,7 @@ from tqdm import tqdm
 from argparse import ArgumentParser
 
 
-def chat(samples, method="greedy", think=False, **kwargs):
+def chat(samples, model, processor, method="greedy", think=False, **kwargs):
     messages = []
     for sample in samples:
         sample_messages = process_phd_sample_pair_messages(sample, think=think)
@@ -27,16 +27,23 @@ def chat(samples, method="greedy", think=False, **kwargs):
 
 
 def main(args, config):    
+   
     method = args.method
     kwargs = config["baselines"][method]
     batch = args.batch
+
+    if method == "vaf":
+        from baselines.vaf.utils import vaf_renew
+        args.model = vaf_renew(args.model, **kwargs)
+
+    subset = args.subset
 
     if args.think:
         save_path = f"results/{args.dataset}/ccs-{args.vlm}-think-{method}.jsonl"
         if not args.eval:
             with open(save_path, "w") as file:
                 for sid in tqdm(range(0, len(subset), batch)):
-                    outputs = chat(subset[sid : min(sid+batch, len(subset))], method=method, think=True, **kwargs)
+                    outputs = chat(subset[sid : min(sid+batch, len(subset))], model=args.model, processor=args.processor, method=method, think=True, **kwargs)
                     for id, output in enumerate(outputs):
                         if id % 2 == 0:
                             result = {"id": sid * 2 + id, "sid": sid + id // 2, "type": "yes", "response": output}
@@ -55,7 +62,7 @@ def main(args, config):
         if not args.eval:
             with open(save_path, "w") as file:
                 for sid in tqdm(range(0, len(subset), batch)):
-                    outputs = chat(subset[sid : min(sid+batch, len(subset))], method=method, **kwargs)
+                    outputs = chat(subset[sid : min(sid+batch, len(subset))], model=args.model, processor=args.processor, method=method, **kwargs)
                     for id, output in enumerate(outputs):
                         if id % 2 == 0:
                             result = {"id": sid * 2 + id, "sid": sid + id // 2, "type": "yes", "response": output}
@@ -73,7 +80,7 @@ def main(args, config):
     print(acc, len(results), acc / len(results))
 
 
-if __name__ == "__main__":
+def init():
     parser = ArgumentParser()
     parser.add_argument("--method", type=str, default="greedy")
     parser.add_argument("--dataset", type=str, default="PhD")
@@ -99,4 +106,13 @@ if __name__ == "__main__":
         )
         subset = phd_ccs
 
+        args.model = model
+        args.processor = processor
+        args.subset = subset
+
+    return args, config
+
+
+if __name__ == "__main__":
+    args, config = init()
     main(args, config)
