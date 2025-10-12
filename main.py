@@ -47,12 +47,13 @@ def main(args, config):
     kwargs = config["baselines"][method]
     batch = args.batch
 
-    if method == "vaf":
-        from baselines.vaf.utils import vaf_renew
-        args.model = vaf_renew(args.model, **kwargs)
+    if not args.eval:
+        if method == "vaf":
+            from baselines.vaf.utils import vaf_renew
+            args.model = vaf_renew(args.model, **kwargs)
 
-    subset = args.subset
-    args.model.eval()
+        subset = args.subset
+        args.model.eval()
 
     if args.think:
         save_path = f"results/{args.dataset}/ccs-{args.vlm}-think-{method}.jsonl"
