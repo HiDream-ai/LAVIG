@@ -1,9 +1,11 @@
 from omegaconf import OmegaConf
 from data.phd import *
-from transformers import AutoProcessor, AutoModelForImageTextToText
+from transformers import AutoProcessor, AutoModelForImageTextToText, set_seed
 from baselines.decoding import generate_completion_ids
+from random import random
 
 import torch
+import numpy as np
 import os
 import json
 from tqdm import tqdm
@@ -16,7 +18,8 @@ def chat(samples, model, processor, method="greedy", think=False, **kwargs):
         sample_messages = process_phd_sample_pair_messages(sample, think=think)
         messages.extend(sample_messages)
 
-    completion_ids = generate_completion_ids(model, processor, method, messages, **kwargs)
+    with torch.no_grad():
+        completion_ids = generate_completion_ids(model, processor, method, messages, **kwargs)
     
     decoded_outputs = processor.batch_decode(
         completion_ids, 
@@ -24,6 +27,18 @@ def chat(samples, model, processor, method="greedy", think=False, **kwargs):
     )
 
     return decoded_outputs
+
+
+def set_overall_seed(SEED):
+    random.seed(SEED)
+    np.random.seed(SEED)
+    torch.manual_seed(SEED)
+    if torch.cuda.is_available():
+        torch.cuda.manual_seed(SEED)
+        torch.cuda.manual_seed_all(SEED)
+    torch.backends.cudnn.deterministic = True
+    torch.backends.cudnn.benchmark = False
+    set_seed(SEED)
 
 
 def main(args, config):    
@@ -37,6 +52,7 @@ def main(args, config):
         args.model = vaf_renew(args.model, **kwargs)
 
     subset = args.subset
+    args.model.eval()
 
     if args.think:
         save_path = f"results/{args.dataset}/ccs-{args.vlm}-think-{method}.jsonl"
@@ -88,9 +104,11 @@ def init():
     parser.add_argument("--batch", type=int, default=8)
     parser.add_argument("--eval", action="store_true")
     parser.add_argument("--think", action="store_true")
+    parser.add_argument("--seed", type=int, default=42)
     args = parser.parse_args() 
 
     config = OmegaConf.load("config.yaml")
+    set_overall_seed(args.seed)
 
     if not args.eval:
         data_root = os.path.join(config["dataset"]["path_root"], args.dataset)
