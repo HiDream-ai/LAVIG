@@ -53,7 +53,8 @@ def generate_completion_ids(model, processor, method, messages, **kwargs):
             **inputs, 
             max_new_tokens=max_new_tokens, 
             top_p=top_p, 
-            top_k=top_k
+            top_k=top_k,
+            do_sample=True,
         )
 
     elif method == "vcd":
