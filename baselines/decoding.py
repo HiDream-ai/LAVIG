@@ -76,6 +76,25 @@ def generate_completion_ids(model, processor, method, messages, **kwargs):
             custom_generate=custom_generate
         )
 
+    elif method == "opera":
+        # kwargs
+        num_beams = kwargs.get("num_beams") if kwargs.get("num_beams") is not None else 1
+        scale_factor = kwargs.get("scale_factor") if kwargs.get("scale_factor") is not None else 50.0
+        threshold = kwargs.get("threshold") if kwargs.get("threshold") is not None else 15
+        penalty_weights = kwargs.get("penalty_weights") if kwargs.get("penalty_weights") is not None else 1.0
+        custom_generate = kwargs.get("custom_generate") if kwargs.get("custom_generate") is not None else None
+        # inputs
+        inputs = process_input(processor, messages, model.device)
+        # generation
+        generate_ids = model.generate(
+            inputs=inputs,
+            num_beams=num_beams,
+            scale_factor=scale_factor,
+            threshold=threshold,
+            penalty_weights=penalty_weights,
+            custom_generate=custom_generate
+        )
+
     elif method == "vaf":
         # kwargs
         start_image_token_id = processor.start_image_token_id
