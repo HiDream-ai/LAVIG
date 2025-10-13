@@ -1,7 +1,7 @@
 import torch
 from transformers import DynamicCache
 
-def generate(model, generation_config=None, left_padding=None, **kwargs):
+def generate(model, generation_config=None, **kwargs):
     
     inputs = kwargs["inputs"]
     inputs_cd = kwargs["inputs_cd"]
@@ -11,20 +11,6 @@ def generate(model, generation_config=None, left_padding=None, **kwargs):
     generation_config = generation_config or model.generation_config  # default to the model generation config
     cur_length = inputs["input_ids"].shape[1]
     max_length = cur_length + kwargs["max_new_tokens"] or generation_config.max_length
-
-    # Example of custom argument: add `left_padding` (integer) pad tokens before the prompt
-    if left_padding is not None:
-        if not isinstance(left_padding, int) or left_padding < 0:
-            raise ValueError(f"left_padding must be an integer larger than 0, but is {left_padding}")
-
-        pad_token = kwargs.pop("pad_token", None) or generation_config.pad_token_id or model.config.pad_token_id
-        if pad_token is None:
-            raise ValueError("pad_token is not defined")
-        batch_size = inputs["input_ids"].shape[0]
-        pad_tensor = torch.full(size=(batch_size, left_padding), fill_value=pad_token).to(inputs["input_ids"].device)
-        inputs["input_ids"] = torch.cat((pad_tensor, inputs["input_ids"]), dim=1)
-        inputs_cd["input_ids"] = torch.cat((pad_tensor, inputs_cd["input_ids"]), dim=1)
-        cur_length = inputs["input_ids"].shape[1]
 
     past_key_values = DynamicCache(config=model.config)
     past_key_values_cd = DynamicCache(config=model.config)

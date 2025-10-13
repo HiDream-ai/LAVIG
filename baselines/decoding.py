@@ -76,11 +76,35 @@ def generate_completion_ids(model, processor, method, messages, **kwargs):
             custom_generate=custom_generate
         )
 
+    elif method == "icd":
+        # kwargs
+        alpha = kwargs.get("alpha") if kwargs.get("alpha") is not None else 1.0
+        beta = kwargs.get("beta") if kwargs.get("beta") is not None else 0.1
+        custom_generate = kwargs.get("custom_generate") if kwargs.get("custom_generate") is not None else None
+        # inputs
+        inputs = process_input(processor, messages, model.device)
+        messages_cd = []
+        for message in messages:
+            message_cd = message.copy()
+            message_cd[-1]["content"][-1]["text"] = "You are a confused object detector."
+            messages_cd.append(message_cd)
+        inputs_cd = process_input(processor, messages_cd, model.device)
+        # generation
+        generate_ids = model.generate(
+            inputs=inputs, 
+            inputs_cd=inputs_cd,
+            alpha=alpha,
+            beta=beta,
+            max_new_tokens=max_new_tokens,
+            custom_generate=custom_generate
+        )
+
     elif method == "opera":
         # kwargs
         num_beams = kwargs.get("num_beams") if kwargs.get("num_beams") is not None else 1
         scale_factor = kwargs.get("scale_factor") if kwargs.get("scale_factor") is not None else 50.0
         threshold = kwargs.get("threshold") if kwargs.get("threshold") is not None else 15
+        num_attention_candicates = kwargs.get("num_attention_candicates") if kwargs.get("num_attention_candicates") is not None else 1
         penalty_weights = kwargs.get("penalty_weights") if kwargs.get("penalty_weights") is not None else 1.0
         custom_generate = kwargs.get("custom_generate") if kwargs.get("custom_generate") is not None else None
         # inputs
@@ -91,6 +115,7 @@ def generate_completion_ids(model, processor, method, messages, **kwargs):
             num_beams=num_beams,
             scale_factor=scale_factor,
             threshold=threshold,
+            num_attention_candicates=num_attention_candicates,
             penalty_weights=penalty_weights,
             custom_generate=custom_generate
         )

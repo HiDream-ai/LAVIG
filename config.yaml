@@ -19,11 +19,17 @@ baselines:
     alpha: 1.0
     beta: 0.1
     custom_generate: ./baselines/vcd
+  icd:
+    max_new_tokens: 2048
+    alpha: 1.0
+    beta: 0.1
+    custom_generate: ./baselines/icd
   opera:
     max_new_tokens: 2048
     num_beams: 5
     scale_factor: 50.0
     threshold: 15
+    num_attention_candicates: 5
     penalty_weights: 1.0
     custom_generate: ./baselines/opera
   vaf:
