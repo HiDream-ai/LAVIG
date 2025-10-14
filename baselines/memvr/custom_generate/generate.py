@@ -4,8 +4,6 @@ from transformers import DynamicCache
 def generate(model, generation_config=None, **kwargs):
     
     inputs = kwargs["inputs"]
-    gamma = kwargs.get("gamma") if kwargs.get("gamma") is not None else 0.75
-    uncertainty_n = kwargs.get("uncertainty_n") if kwargs.get("uncertainty_n") is not None else 10
     
     generation_config = generation_config or model.generation_config  # default to the model generation config
     cur_length = inputs["input_ids"].shape[1]

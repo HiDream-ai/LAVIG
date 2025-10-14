@@ -4,7 +4,7 @@ import torch.nn.functional as F
 import numpy as np
 from typing import Optional
 from transformers.models.qwen3.configuration_qwen3 import Qwen3Config
-from transformers.models.qwen3.modeling_qwen3 import Qwen3Model, Qwen3MLP
+from transformers.models.qwen3.modeling_qwen3 import Qwen3Model, Qwen3DecoderLayer, Qwen3MLP
 from transformers.cache_utils import Cache, DynamicCache
 from transformers.modeling_outputs import BaseModelOutputWithPast
 from transformers.processing_utils import Unpack
@@ -104,6 +104,44 @@ class AdaptQwen3Model(Qwen3Model):
         )
 
 
+class AdaptQwen3DecoderLayer(Qwen3DecoderLayer):
+    def __init__(self, config: Qwen3Config, layer_idx: int):
+        super().__init__(config, layer_idx)
+
+    def forward(
+        self,
+        hidden_states: torch.Tensor,
+        attention_mask: Optional[torch.Tensor] = None,
+        position_ids: Optional[torch.LongTensor] = None,
+        past_key_values: Optional[Cache] = None,
+        use_cache: Optional[bool] = False,
+        cache_position: Optional[torch.LongTensor] = None,
+        position_embeddings: Optional[tuple[torch.Tensor, torch.Tensor]] = None,  # necessary, but kept here for BC
+        **kwargs: Unpack[TransformersKwargs],
+    ) -> torch.Tensor:
+        residual = hidden_states
+        hidden_states = self.input_layernorm(hidden_states)
+        # Self Attention
+        hidden_states, _ = self.self_attn(
+            hidden_states=hidden_states,
+            attention_mask=attention_mask,
+            position_ids=position_ids,
+            past_key_values=past_key_values,
+            use_cache=use_cache,
+            cache_position=cache_position,
+            position_embeddings=position_embeddings,
+            **kwargs,
+        )
+        hidden_states = residual + hidden_states
+
+        # Fully Connected
+        residual = hidden_states
+        hidden_states = self.post_attention_layernorm(hidden_states)
+        hidden_states = self.mlp(hidden_states, **kwargs)
+        hidden_states = residual + hidden_states
+        return hidden_states
+
+
 class AdaptQwen3MLP(Qwen3MLP):
     def __init__(self, config):
         super().__init__(config)
@@ -111,22 +149,30 @@ class AdaptQwen3MLP(Qwen3MLP):
     def forward(self, x, **kwargs):
         vision_features = kwargs["vision_features"]
         alpha = kwargs["alpha"][:, None, None]
+        
+        adap_gatew = (torch.mean(torch.abs(self.gate_proj.weight)) / (torch.mean(torch.abs(vision_features)))) * vision_features
+        adap_upw = (torch.mean(torch.abs(self.up_proj.weight)) / (torch.mean(torch.abs(vision_features)))) * vision_features
+        adap_downw = (torch.mean(torch.abs(self.down_proj.weight)) / (torch.mean(torch.abs(vision_features)))) * vision_features
 
         down_proj = self.down_proj(self.act_fn(self.gate_proj(x)) * self.up_proj(x))
-        vis_inject_proj = torch.matmul(self.act_fn(torch.matmul(x, vision_features.T)) * torch.matmul(x, vision_features.T), vision_features)
-        final_proj = (1 - alpha) * down_proj + alpha * vis_inject_proj
+        vis_inject_proj = torch.matmul(self.act_fn(torch.matmul(x, adap_gatew.T)) * torch.matmul(x, adap_upw.T), adap_downw)
+        norm_vis_inject_proj = (torch.mean(torch.abs(down_proj)) / torch.mean(torch.abs((vis_inject_proj)))) * vis_inject_proj
+        final_proj = (1 - alpha) * down_proj + alpha * norm_vis_inject_proj
         return final_proj
 
 
 def memvr_renew(model, **kwargs):
     gamma = kwargs.get("gamma") if kwargs.get("gamma") is not None else 0.75
     uncertainty_n = kwargs.get("uncertainty_n") if kwargs.get("uncertainty_n") is not None else 10
-    llm_adap = AdaptQwen3Model(model.model.language_model.config, gamma, uncertainty_n)
+    llm_adap = AdaptQwen3Model(model.model.language_model.config, gamma, uncertainty_n).to(torch.bfloat16).to(model.device)
     llm_adap.load_state_dict(model.model.language_model.state_dict())
     model.model.language_model = llm_adap
 
-    for layer in model.model.language_model.layers:
-        mlp_adap = AdaptQwen3MLP(layer.mlp.config)
+    for i, layer in enumerate(model.model.language_model.layers):
+        decoder_adap = AdaptQwen3DecoderLayer(layer.config, i).to(torch.bfloat16).to(model.device)
+        decoder_adap.load_state_dict(layer.state_dict())
+        layer = decoder_adap
+        mlp_adap = AdaptQwen3MLP(layer.mlp.config).to(torch.bfloat16).to(model.device)
         mlp_adap.load_state_dict(layer.mlp.state_dict())
         layer.mlp = mlp_adap
     
