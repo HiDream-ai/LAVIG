@@ -93,7 +93,7 @@ class AdaptQwen3Model(Qwen3Model):
 
             top_k_scores, _ = torch.topk(logits, self.uncertainty_n)
             probabilities = F.softmax(top_k_scores, dim=-1)
-            entropy = torch.sum((-probabilities[:self.uncertainty_n] * torch.log(probabilities[:self.uncertainty_n])) / np.log(self.uncertainty_n), dim=-1)
+            entropy = torch.sum((-probabilities * torch.log(probabilities)) / np.log(self.uncertainty_n), dim=-1)
             alpha = 2 * torch.clamp(entropy - self.gamma, min=0) * (~trigger) 
             trigger = trigger | (alpha > 0)
 
