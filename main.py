@@ -51,6 +51,9 @@ def main(args, config):
         if method == "vaf":
             from baselines.vaf.utils import vaf_renew
             args.model = vaf_renew(args.model, **kwargs)
+        elif method == "memvr":
+            from baselines.memvr.utils import memvr_renew
+            args.model = memvr_renew(args.model, **kwargs)
 
         subset = args.subset
         args.model.eval()

@@ -136,6 +136,21 @@ def generate_completion_ids(model, processor, method, messages, **kwargs):
             custom_generate=custom_generate
         )
 
+    elif method == "memvr":
+        gamma = kwargs.get("gamma") if kwargs.get("gamma") is not None else 0.75
+        uncertainty_n = kwargs.get("uncertainty_n") if kwargs.get("uncertainty_n") is not None else 10
+        custom_generate = kwargs.get("custom_generate") if kwargs.get("custom_generate") is not None else None
+        # inputs
+        inputs = process_input(processor, messages, model.device)
+        # generation
+        generate_ids = model.generate(
+            inputs=inputs, 
+            gamma=gamma,
+            uncertainty_n=uncertainty_n,
+            max_new_tokens=max_new_tokens,
+            custom_generate=custom_generate
+        )
+
     elif method == "inter":
         # kwargs
         custom_generate = kwargs.get("custom_generate") if kwargs.get("custom_generate") is not None else None

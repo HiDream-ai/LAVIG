@@ -39,6 +39,11 @@ baselines:
     layer_lower_bound: 10
     layer_upper_bound: 16
     custom_generate: ./baselines/vaf
+  memvr:
+    max_new_tokens: 2048
+    gamma: 0.75
+    uncertainty_n: 10
+    custom_generate: ./baselines/memvr
   inter:
     max_new_tokens: 2048
     beta: 0.1
