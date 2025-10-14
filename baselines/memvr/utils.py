@@ -126,7 +126,7 @@ def memvr_renew(model, **kwargs):
     model.model.language_model = llm_adap
 
     for layer in model.model.language_model.layers:
-        mlp_adap = AdaptQwen3Model(layer.mlp.config)
+        mlp_adap = AdaptQwen3MLP(layer.mlp.config)
         mlp_adap.load_state_dict(layer.mlp.state_dict())
         layer.mlp = mlp_adap
     
