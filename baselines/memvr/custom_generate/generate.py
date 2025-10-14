@@ -24,8 +24,6 @@ def generate(model, generation_config=None, **kwargs):
         logits = model(
             **inputs, 
             lm_head=model.lm_head, 
-            gamma=gamma,
-            uncertainty_n=uncertainty_n,
             vision_features=vision_features, 
             cache_position=cache_position, 
             past_key_values=past_key_values, 
