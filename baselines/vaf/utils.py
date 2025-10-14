@@ -82,5 +82,6 @@ def vaf_renew(model, **kwargs):
             attn_adap = AttnAdapter(layer.self_attn.config, i, alpha, beta).to(torch.bfloat16).to(model.device)
             attn_adap.load_state_dict(layer.self_attn.state_dict())
             layer.self_attn = attn_adap
+            print(f"Successfully Update Qwen3Attention {i} for VAF!")
             
     return model

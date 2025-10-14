@@ -167,13 +167,16 @@ def memvr_renew(model, **kwargs):
     llm_adap = AdaptQwen3Model(model.model.language_model.config, gamma, uncertainty_n).to(torch.bfloat16).to(model.device)
     llm_adap.load_state_dict(model.model.language_model.state_dict())
     model.model.language_model = llm_adap
+    print("Successfully Update Qwen3Model for MemVR!")
 
     for i, layer in enumerate(model.model.language_model.layers):
-        decoder_adap = AdaptQwen3DecoderLayer(layer.config, i).to(torch.bfloat16).to(model.device)
+        decoder_adap = AdaptQwen3DecoderLayer(layer.mlp.config, i).to(torch.bfloat16).to(model.device)
         decoder_adap.load_state_dict(layer.state_dict())
         layer = decoder_adap
+        print(f"Successfully Update Qwen3DecoderLayer {i} for MemVR!")
         mlp_adap = AdaptQwen3MLP(layer.mlp.config).to(torch.bfloat16).to(model.device)
         mlp_adap.load_state_dict(layer.mlp.state_dict())
         layer.mlp = mlp_adap
+        print(f"Successfully Update Qwen3MLP {i} for MemVR!")
     
     return model
