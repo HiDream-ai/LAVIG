@@ -117,6 +117,7 @@ def generate_completion_ids(model, processor, method, messages, **kwargs):
             threshold=threshold,
             num_attention_candicates=num_attention_candicates,
             penalty_weights=penalty_weights,
+            max_new_tokens=max_new_tokens,
             custom_generate=custom_generate
         )
 
