@@ -1,6 +1,7 @@
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
+import copy
 from typing import Union
 from transformers import DynamicCache
 from transformers.generation.stopping_criteria import EosTokenCriteria, MaxLengthCriteria, StoppingCriteriaList
@@ -225,6 +226,7 @@ def generate(model, generation_config=None, **kwargs):
 
     early_stopping = False
     length_penalty = 1.0
+    attn_previous = None
 
     while not this_peer_finished:
         # opera
@@ -232,6 +234,7 @@ def generate(model, generation_config=None, **kwargs):
         if len(cache_position) == 1:
             flat_running_sequences = flat_running_sequences[:, -1:]
             pixel_values = None
+
         model_inputs = {
             "input_ids": flat_running_sequences,
             "attention_mask": attention_mask,
@@ -241,10 +244,78 @@ def generate(model, generation_config=None, **kwargs):
         }
         model_outputs = model(
             **model_inputs, 
-            output_attention=True,
+            output_attentions=True,
             use_cache=True
         )
+
+        attention_mask = torch.cat(
+            [attention_mask, attention_mask.new_ones((attention_mask.shape[0], 1))], dim=-1
+        )
+        cache_position = cache_position[-1:] + 1
+
+        if attn_previous is None:
+            attn_previous = model_outputs.attentions[-1].clone()
+        else:
+            attn_previous = torch.cat([
+                attn_previous, torch.zeros_like(attn_previous).sum(-1, keepdim=True)
+            ], -1)
+            attn_previous = torch.cat([
+                attn_previous[beam_idx], model_outputs.attentions[-1].clone().max(1, keepdim=True).values.data
+            ], -2)
+        attn_previous = attn_previous.max(1, keepdim=True).values.data
+
         logits = model_outputs.logits[:, -1, :].to(copy=True, dtype=torch.float32, device=model.device)
+        candidate_token_scores, candidate_tokens = torch.topk(
+            logits, num_attention_candidates, dim=-1,
+        )
+
+        attn_last = []
+        for cid in range(num_attention_candidates):
+            inputs_tmp = {
+                "input_ids": candidate_tokens[:, cid].unsqueeze(-1),
+                "attention_mask": attention_mask.clone(),
+                "cache_position": cache_position.clone(),
+                "past_key_values": copy.deepcopy(past_key_values)
+            }
+            outputs_tmp = model(
+                **inputs_tmp,
+                output_attentions=True,
+                use_cache=True
+            )
+            attn_output = outputs_tmp.attentions[-1].clone()
+            attn_output = attn_output.max(1, keepdim=True).values.data
+            attn_square = torch.cat([
+                attn_previous, torch.zeros_like(attn_previous).sum(-1, keepdim=True)
+            ], -1)
+            attn_square = torch.cat([attn_square, attn_output], -2)
+            attn_last.append(attn_square)
+        
+        del inputs_tmp, outputs_tmp
+
+        attn_last = torch.cat(attn_last, 1)
+        attn_last = attn_last / attn_last.sum(-1, keepdim=True)
+
+        attn_local = attn_last[:, :, decoder_prompt_len:, decoder_prompt_len:]
+
+        attn_local = scale_factor * attn_local
+        attn_local_scores = torch.zeros((
+            attn_local.shape[0], attn_local.shape[1], attn_local.shape[-1]
+        ), dtype=torch.float16, device=model.device)
+        for j in range(attn_local.shape[-1]):
+            local_score = 1e-7 * attn_local[..., j:, j].prod(-1).data
+            attn_local_scores[..., j] = local_score.to(torch.float32)
+        
+        rollback_scores, rollback_locs = attn_local_scores.max(-1)
+        rollback_loc = rollback_locs.mode().values.data
+        rollback_loc = rollback_loc.mode().values.data
+
+        penalty_scores = rollback_scores
+
+        candidate_token_scores -= penalty_weights * penalty_scores
+
+        logits.fill_(-999.)
+        logits.scatter_(-1, candidate_tokens, candidate_token_scores)
+
         vocab_size = logits.size(-1)
         log_probs = nn.functional.log_softmax(logits, dim=-1)
 
@@ -302,11 +373,6 @@ def generate(model, generation_config=None, **kwargs):
 
         beam_idx = flatten_beam_dim(running_beam_indices[..., cur_length - decoder_prompt_len])
         past_key_values.reorder_cache(beam_idx)
-
-        attention_mask = torch.cat(
-            [attention_mask, attention_mask.new_ones((attention_mask.shape[0], 1))], dim=-1
-        )
-        cache_position = cache_position[-1:] + 1
 
         cur_length += 1
         
