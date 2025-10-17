@@ -4,6 +4,10 @@ dataset:
 model:
   path_root: /data/private/models
 
+vluh:
+  max_new_tokens: 2048
+  custom_generate: ./vluh
+
 baselines:
   greedy:
     max_new_tokens: 2048

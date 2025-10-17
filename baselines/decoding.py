@@ -21,7 +21,19 @@ def generate_completion_ids(model, processor, method, messages, **kwargs):
 
     max_new_tokens = kwargs.get("max_new_tokens") if kwargs.get("max_new_tokens") is not None else 2048
 
-    if method == "greedy":
+    # vluh (ours)
+    if method == "vluh":
+        # inputs
+        inputs = process_input(processor, messages, model.device)
+        # generation
+        generate_ids = model.generate(
+            **inputs, 
+            max_new_tokens=max_new_tokens,
+            custom_generate=custom_generate
+        )
+        
+    # baselines    
+    elif method == "greedy":
         # inputs
         inputs = process_input(processor, messages, model.device)
         # generation

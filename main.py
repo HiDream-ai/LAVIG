@@ -44,7 +44,10 @@ def set_overall_seed(SEED):
 def main(args, config):    
    
     method = args.method
-    kwargs = config["baselines"][method]
+    if args.method == "vluh":
+        kwargs = config["vluh"]
+    else:
+        kwargs = config["baselines"][method]
     batch = args.batch
 
     if not args.eval:
@@ -102,7 +105,7 @@ def main(args, config):
 
 def init():
     parser = ArgumentParser()
-    parser.add_argument("--method", type=str, default="greedy")
+    parser.add_argument("--method", type=str, default="vluh")
     parser.add_argument("--dataset", type=str, default="PhD")
     parser.add_argument("--vlm", type=str, default="InternVL3.5-4B-HF")
     parser.add_argument("--batch", type=int, default=8)
