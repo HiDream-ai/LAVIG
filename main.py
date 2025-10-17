@@ -126,7 +126,7 @@ def init():
         processor = AutoProcessor.from_pretrained(model_checkpoint)
         model = AutoModelForImageTextToText.from_pretrained(
             model_checkpoint, 
-            device_map="auto",
+            tp_plan="auto",
             attn_implementation=attn_implementation,
             dtype=torch.bfloat16
         )

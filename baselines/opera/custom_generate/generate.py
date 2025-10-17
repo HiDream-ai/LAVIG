@@ -265,6 +265,9 @@ def generate(model, generation_config=None, **kwargs):
         attn_previous = attn_previous.max(1, keepdim=True).values.data
 
         logits = model_outputs.logits[:, -1, :].to(copy=True, dtype=torch.float32, device=model.device)
+
+        del model_outputs
+
         candidate_token_scores, candidate_tokens = torch.topk(
             logits, num_attention_candidates, dim=-1,
         )
@@ -289,8 +292,8 @@ def generate(model, generation_config=None, **kwargs):
             ], -1)
             attn_square = torch.cat([attn_square, attn_output], -2)
             attn_last.append(attn_square)
-        
-        del inputs_tmp, outputs_tmp
+
+            del inputs_tmp, outputs_tmp, attn_output, attn_square
 
         attn_last = torch.cat(attn_last, 1)
         attn_last = attn_last / attn_last.sum(-1, keepdim=True)
@@ -318,9 +321,6 @@ def generate(model, generation_config=None, **kwargs):
 
         vocab_size = logits.size(-1)
         log_probs = nn.functional.log_softmax(logits, dim=-1)
-
-        del model_outputs
-
         log_probs = unflatten_beam_dim(log_probs, batch_size, num_beams)
         log_probs = log_probs + running_beam_scores[:, :, None]
         log_probs = torch.reshape(log_probs, (batch_size, -1))
