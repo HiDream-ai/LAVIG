@@ -79,15 +79,16 @@ def main(args, config):
     renew_model(args, kwargs)
     subset = args.subset
 
-    ensure_dirs("results", f"results/{args.dataset}", f"results/{args.dataset}/{args.vlm}")
+    ensure_dirs("results", f"results/{args.dataset}")
     save_path_root = f"results/{args.dataset}/{args.vlm}"
-
     if args.think:
-        save_path = f"{save_path_root}/ccs-think-{args.method}.jsonl"
+        save_path_root += "-think"
         think = True
     else:
-        save_path = f"{save_path_root}/ccs-instruct-{args.method}.jsonl"
         think = False
+    ensure_dirs(save_path_root)
+
+    save_path = f"{save_path_root}/ccs-{args.method}.jsonl"
 
     # inference
     if not args.eval:
