@@ -109,7 +109,7 @@ def main(args, config):
     acc = 0
     with open(save_path, "r") as file:
         results = [json.loads(line) for line in file.readlines()]
-        for item in results:
+        for item in results[start:end]:
             answer = item["response"].lower().split("</think>")[-1].strip("\n")
             if answer.split(item["type"])[0] == "":
                 acc += 1
