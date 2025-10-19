@@ -23,6 +23,8 @@ def generate_completion_ids(model, processor, method, messages, **kwargs):
 
     # vluh (ours)
     if method == "vluh":
+        # kwargs
+        custom_generate = kwargs.get("custom_generate") if kwargs.get("custom_generate") is not None else None
         # inputs
         inputs = process_input(processor, messages, model.device)
         # generation
