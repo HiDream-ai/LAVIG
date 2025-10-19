@@ -77,7 +77,9 @@ def main(args, config):
     batch = args.batch
 
     renew_model(args, kwargs)
-    subset = args.subset
+    start = args.start
+    end = args.end if args.end != -1 else len(args.subset)
+    subset = args.subset[start:end]
 
     ensure_dirs("results", f"results/{args.dataset}")
     save_path_root = f"results/{args.dataset}/{args.vlm}"
@@ -92,15 +94,16 @@ def main(args, config):
 
     # inference
     if not args.eval:
-        with open(save_path, "w") as file:
-            for sid in tqdm(range(0, len(subset), batch)):
-                outputs = chat(subset[sid : min(sid+batch, len(subset))], model=args.model, processor=args.processor, method=args.method, think=think, **kwargs)
-                for id, output in enumerate(outputs):
-                    if id % 2 == 0:
-                        result = {"id": sid * 2 + id, "sid": sid + id // 2, "type": "yes", "response": output}
-                    else:
-                        result = {"id": sid * 2 + id, "sid": sid + id // 2, "type": "no", "response": output}
-                    file.write(json.dumps(result) + '\n')
+        if args.cover or not os.path.exists(save_path):
+            with open(save_path, "w") as file:
+                for sid in tqdm(range(0, len(subset), batch)):
+                    outputs = chat(subset[sid : min(sid+batch, len(subset))], model=args.model, processor=args.processor, method=args.method, think=think, **kwargs)
+                    for id, output in enumerate(outputs):
+                        if id % 2 == 0:
+                            result = {"id": sid * 2 + id, "sid": sid + id // 2, "type": "yes", "response": output}
+                        else:
+                            result = {"id": sid * 2 + id, "sid": sid + id // 2, "type": "no", "response": output}
+                        file.write(json.dumps(result) + '\n')
 
     # evaluation
     acc = 0
@@ -122,6 +125,9 @@ def init():
     parser.add_argument("--batch", type=int, default=8)
     parser.add_argument("--eval", action="store_true")
     parser.add_argument("--think", action="store_true")
+    parser.add_argument("--start", type=int, default=0)
+    parser.add_argument("--end", type=int, default=-1)
+    parser.add_argument("--cover", action="store_true")
     parser.add_argument("--seed", type=int, default=42)
     args = parser.parse_args() 
 
