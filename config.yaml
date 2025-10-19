@@ -6,6 +6,8 @@ model:
 
 vluh:
   max_new_tokens: 2048
+  global_enh: 0.15
+  local_enh: 0.15
   custom_generate: ./vluh
 
 baselines:
