@@ -87,14 +87,14 @@ def process_phd_sample_pair_messages(sample, think=False):
     messages[0].append({
         "role": "user",
         "content": [
-            { "type": "image", "url": image_url },
+            { "type": "image", "image": image_url },
             { "type": "text", "text": yes_query + " " + instruction }
         ]
     })
     messages[1].append({
         "role": "user",
         "content": [
-            { "type": "image", "url": image_url },
+            { "type": "image", "image": image_url },
             { "type": "text", "text": no_query + " " + instruction }
         ]
     })

@@ -135,10 +135,13 @@ def init():
             attn_implementation = "eager"
 
         model_checkpoint = os.path.join(config["model"]["path_root"], args.vlm)
-        processor = AutoProcessor.from_pretrained(model_checkpoint)
+        processor = AutoProcessor.from_pretrained(
+            model_checkpoint,
+            padding_side="left"
+        )
         model = AutoModelForImageTextToText.from_pretrained(
             model_checkpoint, 
-            tp_plan="auto",
+            device_map="auto",
             attn_implementation=attn_implementation,
             dtype=torch.bfloat16
         )

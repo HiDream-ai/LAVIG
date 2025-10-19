@@ -1,6 +1,6 @@
 *__pycache__*
 *.sh
 *.ipynb
-image.png
+figures/*
 results/*
 *.out
