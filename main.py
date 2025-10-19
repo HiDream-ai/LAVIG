@@ -58,7 +58,12 @@ def main(args, config):
 
     if not args.eval:
         if method == "vaf":
-            from baselines.vaf.utils import vaf_renew
+            if args.vlm.startswith("InternVL"):
+                from baselines.vaf.utils import vaf_renew_internvl
+                vaf_renew = vaf_renew_internvl
+            else:
+                from baselines.vaf.utils import vaf_renew_qwenvl
+                vaf_renew = vaf_renew_qwenvl
             args.model = vaf_renew(args.model, **kwargs)
         elif method == "memvr":
             from baselines.memvr.utils import memvr_renew
@@ -72,43 +77,29 @@ def main(args, config):
 
     if args.think:
         save_path = f"{save_path_root}/ccs-think-{method}.jsonl"
-        if not args.eval:
-            with open(save_path, "w") as file:
-                for sid in tqdm(range(0, len(subset), batch)):
-                    outputs = chat(subset[sid : min(sid+batch, len(subset))], model=args.model, processor=args.processor, method=method, think=True, **kwargs)
-                    for id, output in enumerate(outputs):
-                        if id % 2 == 0:
-                            result = {"id": sid * 2 + id, "sid": sid + id // 2, "type": "yes", "response": output}
-                        else:
-                            result = {"id": sid * 2 + id, "sid": sid + id // 2, "type": "no", "response": output}
-                        file.write(json.dumps(result) + '\n')
-        acc = 0
-        with open(save_path, "r") as file:
-            results = [json.loads(line) for line in file.readlines()]
-            for item in results:
-                answer = item["response"].lower().split("</think>")[-1].strip("\n")
-                if answer.split(item["type"])[0] == "":
-                    acc += 1
+        think = True
     else:
         save_path = f"{save_path_root}/ccs-instruct-{method}.jsonl"
-        if not args.eval:
-            with open(save_path, "w") as file:
-                for sid in tqdm(range(0, len(subset), batch)):
-                    outputs = chat(subset[sid : min(sid+batch, len(subset))], model=args.model, processor=args.processor, method=method, **kwargs)
-                    for id, output in enumerate(outputs):
-                        if id % 2 == 0:
-                            result = {"id": sid * 2 + id, "sid": sid + id // 2, "type": "yes", "response": output}
-                        else:
-                            result = {"id": sid * 2 + id, "sid": sid + id // 2, "type": "no", "response": output}
-                        file.write(json.dumps(result) + '\n')
-        acc = 0
-        with open(save_path, "r") as file:
-            results = [json.loads(line) for line in file.readlines()]
-            for item in results:
-                answer = item["response"].lower().strip()
-                if answer.split(item["type"])[0] == "":
-                    acc += 1
-                    
+        think = False
+
+    if not args.eval:
+        with open(save_path, "w") as file:
+            for sid in tqdm(range(0, len(subset), batch)):
+                outputs = chat(subset[sid : min(sid+batch, len(subset))], model=args.model, processor=args.processor, method=method, think=think, **kwargs)
+                for id, output in enumerate(outputs):
+                    if id % 2 == 0:
+                        result = {"id": sid * 2 + id, "sid": sid + id // 2, "type": "yes", "response": output}
+                    else:
+                        result = {"id": sid * 2 + id, "sid": sid + id // 2, "type": "no", "response": output}
+                    file.write(json.dumps(result) + '\n')
+    acc = 0
+    with open(save_path, "r") as file:
+        results = [json.loads(line) for line in file.readlines()]
+        for item in results:
+            answer = item["response"].lower().split("</think>")[-1].strip("\n")
+            if answer.split(item["type"])[0] == "":
+                acc += 1
+    
     print(acc, len(results), acc / len(results))
 
 

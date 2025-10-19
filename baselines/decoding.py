@@ -135,8 +135,8 @@ def generate_completion_ids(model, processor, method, messages, **kwargs):
 
     elif method == "vaf":
         # kwargs
-        start_image_token_id = processor.start_image_token_id
-        end_image_token_id = processor.end_image_token_id
+        start_image_token_id = processor.start_image_token_id if hasattr(processor, "start_image_token_id") else processor.vision_start_token_id
+        end_image_token_id = processor.end_image_token_id if hasattr(processor, "end_image_token_id") else processor.vision_end_token_id
         custom_generate = kwargs.get("custom_generate") if kwargs.get("custom_generate") is not None else None
         # inputs
         inputs = process_input(processor, messages, model.device)
