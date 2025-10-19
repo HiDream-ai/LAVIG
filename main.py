@@ -79,7 +79,6 @@ def main(args, config):
     renew_model(args, kwargs)
     start = args.start
     end = args.end if args.end != -1 else len(args.subset)
-    subset = args.subset[start:end]
 
     ensure_dirs("results", f"results/{args.dataset}")
     save_path_root = f"results/{args.dataset}/{args.vlm}"
@@ -94,6 +93,7 @@ def main(args, config):
 
     # inference
     if not args.eval:
+        subset = args.subset[start:end]
         if args.cover or not os.path.exists(save_path):
             with open(save_path, "w") as file:
                 for sid in tqdm(range(0, len(subset), batch)):
@@ -109,7 +109,8 @@ def main(args, config):
     acc = 0
     with open(save_path, "r") as file:
         results = [json.loads(line) for line in file.readlines()]
-        for item in results[start:end]:
+        results = results[start:end]
+        for item in results:
             answer = item["response"].lower().split("</think>")[-1].strip("\n")
             if answer.split(item["type"])[0] == "":
                 acc += 1
