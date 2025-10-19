@@ -2,13 +2,6 @@ dataset:
   path_root: ./datasets
 
 model:
-  qwen3vl: 
-    4b:
-      instruct_path: ./models/Qwen3-VL-4B-Instruct
-      thinking_path: ./models/Qwen3-VL-4B-Thinking
-    8b:
-      instruct_path: ./models/Qwen3-VL-8B-Instruct
-      thinking_path: ./models/Qwen3-VL-8B-Thinking
   internvl35:
     4b:
       instruct_path: ./models/InternVL3.5-4B-HF
@@ -16,6 +9,13 @@ model:
     8b:
       instruct_path: ./models/InternVL3.5-8B-HF
       thinking_path: ./models/InternVL3.5-8B-HF
+  qwen3vl: 
+    4b:
+      instruct_path: ./models/Qwen3-VL-4B-Instruct
+      thinking_path: ./models/Qwen3-VL-4B-Thinking
+    8b:
+      instruct_path: ./models/Qwen3-VL-8B-Instruct
+      thinking_path: ./models/Qwen3-VL-8B-Thinking  
 
 vluh:
   max_new_tokens: 2048

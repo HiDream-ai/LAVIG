@@ -93,7 +93,7 @@ def main(args, config):
     if args.think:
         save_path_root += "-think"
         think = True
-        if args.vlm == "qwen3":
+        if args.vlm == "qwen3vl":
             think = False
     else:
         think = False
@@ -138,7 +138,7 @@ def init():
     parser = ArgumentParser()
     parser.add_argument("--method", type=str, default="vluh")
     parser.add_argument("--dataset", type=str, default="PhD")
-    parser.add_argument("--vlm", type=str, default="qwen3vl", choices=["qwen3vl", "internvl35"])
+    parser.add_argument("--vlm", type=str, default="internvl35", choices=["internvl35", "qwen3vl"])
     parser.add_argument("--size", type=str, default="4b", choices=["4b", "8b"])
     parser.add_argument("--batch", type=int, default=8)
     parser.add_argument("--eval", action="store_true")
