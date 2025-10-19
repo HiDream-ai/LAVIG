@@ -29,7 +29,7 @@ def generate_completion_ids(model, processor, method, messages, **kwargs):
         inputs = process_input(processor, messages, model.device)
         # generation
         generate_ids = model.generate(
-            **inputs, 
+            inputs=inputs, 
             max_new_tokens=max_new_tokens,
             custom_generate=custom_generate
         )
