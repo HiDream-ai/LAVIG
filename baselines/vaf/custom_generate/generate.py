@@ -6,6 +6,7 @@ def generate(model, generation_config=None, **kwargs):
     inputs = kwargs["inputs"]
     start_image_token_id = kwargs["start_image_token_id"]
     end_image_token_id = kwargs["end_image_token_id"]
+    
     generation_config = generation_config or model.generation_config  # default to the model generation config
     cur_length = inputs["input_ids"].shape[1]
     max_length = cur_length + kwargs["max_new_tokens"] or generation_config.max_length

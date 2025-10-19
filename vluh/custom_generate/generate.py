@@ -4,6 +4,8 @@ from transformers import DynamicCache
 def generate(model, generation_config=None, **kwargs):
     
     inputs = kwargs["inputs"]
+    start_image_token_id = kwargs["start_image_token_id"]
+    end_image_token_id = kwargs["end_image_token_id"]
 
     generation_config = generation_config or model.generation_config  # default to the model generation config
     cur_length = inputs["input_ids"].shape[1]
@@ -15,10 +17,19 @@ def generate(model, generation_config=None, **kwargs):
     eos_token_id = model.config.text_config.eos_token_id
 
     output_ids = inputs["input_ids"]
+    system_prompt_length = torch.where(output_ids == start_image_token_id)[1]
+    image_prompt_length = torch.where(output_ids == end_image_token_id)[1]
+    image_prompt_length = image_prompt_length - system_prompt_length + 1
 
     while cur_length < max_length:
         # vluh
-        logits = model(**inputs, cache_position=cache_position, past_key_values=past_key_values, use_cache=True).logits
+        logits = model(
+            **inputs, 
+            cache_position=cache_position, past_key_values=past_key_values, 
+            system_prompt_length=system_prompt_length,
+            image_prompt_length=image_prompt_length,
+            use_cache=True
+        ).logits
         next_token_logits = logits[:, -1, :]
         next_tokens = torch.argmax(next_token_logits, dim=-1)
 

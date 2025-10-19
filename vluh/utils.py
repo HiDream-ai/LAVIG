@@ -55,12 +55,10 @@ class AttnAdapter4InternVL35(Qwen3Attention):
 
         if q_len != 1:
             for id, (sys_len, img_len) in enumerate(zip(sys_lens, img_lens)):
-                attn_weights[id, :, sys_len+img_len:, sys_len:sys_len+img_len] = self.enh_para * attn_weights[id, :, sys_len+img_len:, sys_len:sys_len+img_len]
-                attn_weights[id, :, sys_len+img_len:, :sys_len] = self.sup_para * attn_weights[id, :, sys_len+img_len:, :sys_len]
+                attn_weights[id, :, sys_len+img_len:, sys_len:sys_len+img_len] = self.global_scale * attn_weights[id, :, sys_len+img_len:, sys_len:sys_len+img_len]
         else:
             for id, (sys_len, img_len) in enumerate(zip(sys_lens, img_lens)):
-                attn_weights[id, :, :, sys_len:sys_len+img_len] = self.enh_para * attn_weights[id, :, :, sys_len:sys_len+img_len]
-                attn_weights[id, :, :, :sys_len] = self.sup_para * attn_weights[id, :, :, :sys_len]
+                attn_weights[id, :, :, sys_len:sys_len+img_len] = self.global_scale * attn_weights[id, :, :, sys_len:sys_len+img_len]
         
         if attention_mask is not None:
             attn_weights = attn_weights + attention_mask

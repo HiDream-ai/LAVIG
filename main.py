@@ -154,7 +154,7 @@ def init():
         phd_base, phd_sec, phd_icc, phd_ccs = get_phd_dataset(data_root)
 
         attn_implementation = "flash_attention_2"
-        if args.method in ["vaf", "opera"]:
+        if args.method in ["vluh", "vaf", "opera"]:
             attn_implementation = "eager"
 
         model_checkpoint = os.path.join(config["model"]["path_root"], args.vlm)
