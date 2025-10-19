@@ -48,7 +48,15 @@ def ensure_dirs(*dirs):
 
 def renew_model(args, kwargs):
     if not args.eval:
-        if args.method == "vaf":
+        if args.method == "vluh":
+            if args.vlm.startswith("InternVL"):
+                from vluh.utils import vluh_renew_internvl
+                vluh_renew = vluh_renew_internvl
+            else:
+                from vluh.utils import vluh_renew_qwenvl
+                vluh_renew = vluh_renew_qwenvl
+            args.model = vluh_renew(args.model, **kwargs)
+        elif args.method == "vaf":
             if args.vlm.startswith("InternVL"):
                 from baselines.vaf.utils import vaf_renew_internvl
                 vaf_renew = vaf_renew_internvl
