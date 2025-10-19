@@ -89,10 +89,12 @@ def main(args, config):
     end = args.end
 
     ensure_dirs("results", f"results/{args.dataset}")
-    save_path_root = f"results/{args.dataset}/{args.vlm}"
+    save_path_root = f"results/{args.dataset}/{args.vlm}-{args.size}"
     if args.think:
         save_path_root += "-think"
         think = True
+        if args.vlm == "qwen3":
+            think = False
     else:
         think = False
     ensure_dirs(save_path_root)
@@ -136,7 +138,8 @@ def init():
     parser = ArgumentParser()
     parser.add_argument("--method", type=str, default="vluh")
     parser.add_argument("--dataset", type=str, default="PhD")
-    parser.add_argument("--vlm", type=str, default="InternVL3.5-4B-HF")
+    parser.add_argument("--vlm", type=str, default="qwen3vl", choices=["qwen3vl", "internvl35"])
+    parser.add_argument("--size", type=str, default="4b", choices=["4b", "8b"])
     parser.add_argument("--batch", type=int, default=8)
     parser.add_argument("--eval", action="store_true")
     parser.add_argument("--think", action="store_true")
@@ -157,7 +160,11 @@ def init():
         if args.method in ["vluh", "vaf", "opera"]:
             attn_implementation = "eager"
 
-        model_checkpoint = os.path.join(config["model"]["path_root"], args.vlm)
+        model_config = config["model"][args.vlm][args.size]
+        model_checkpoint = model_config["instruct_path"]
+        if args.think:
+            model_checkpoint = model_config["thinking_path"]
+
         processor = AutoProcessor.from_pretrained(
             model_checkpoint,
             padding_side="left"
