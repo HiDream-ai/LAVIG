@@ -41,6 +41,12 @@ def set_overall_seed(SEED):
     set_seed(SEED)
 
 
+def ensure_dirs(*dirs):
+    for dir in dirs:
+        if not os.path.exists(dir):
+            os.makedirs(dir)
+
+
 def main(args, config):    
    
     method = args.method
@@ -61,8 +67,11 @@ def main(args, config):
         subset = args.subset
         args.model.eval()
 
+    ensure_dirs("results", f"results/{args.dataset}", f"results/{args.dataset}/{args.vlm}")
+    save_path_root = f"results/{args.dataset}/{args.vlm}"
+
     if args.think:
-        save_path = f"results/{args.dataset}/ccs-{args.vlm}-think-{method}.jsonl"
+        save_path = f"{save_path_root}/ccs-think-{method}.jsonl"
         if not args.eval:
             with open(save_path, "w") as file:
                 for sid in tqdm(range(0, len(subset), batch)):
@@ -81,7 +90,7 @@ def main(args, config):
                 if answer.split(item["type"])[0] == "":
                     acc += 1
     else:
-        save_path = f"results/{args.dataset}/ccs-{args.vlm}-instruct-{method}.jsonl"
+        save_path = f"{save_path_root}/ccs-instruct-{method}.jsonl"
         if not args.eval:
             with open(save_path, "w") as file:
                 for sid in tqdm(range(0, len(subset), batch)):
