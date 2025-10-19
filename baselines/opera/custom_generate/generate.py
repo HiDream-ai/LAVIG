@@ -181,6 +181,11 @@ def generate(model, generation_config=None, **kwargs):
     input_ids = inputs["input_ids"].repeat_interleave(num_beams, dim=0)
     attention_mask = inputs["attention_mask"].repeat_interleave(num_beams, dim=0)
     pixel_values = inputs["pixel_values"].repeat_interleave(num_beams, dim=0)
+    if inputs.get("image_grid_thw") is not None:
+        image_grid_thw = inputs.get("image_grid_thw")
+        image_grid_thw = image_grid_thw.repeat_interleave(num_beams, dim=0)
+    else:
+        image_grid_thw = None
 
     past_key_values = DynamicCache(config=model.config)
     cache_position = torch.arange(input_ids.shape[1], dtype=torch.int64, device=model.device)
@@ -242,6 +247,8 @@ def generate(model, generation_config=None, **kwargs):
             "cache_position": cache_position,
             "past_key_values": past_key_values,
         }
+        if image_grid_thw is not None:
+            model_inputs["image_grid_thw"] = image_grid_thw
         model_outputs = model(
             **model_inputs, 
             output_attentions=True,

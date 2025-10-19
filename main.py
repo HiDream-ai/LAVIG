@@ -46,18 +46,9 @@ def ensure_dirs(*dirs):
         if not os.path.exists(dir):
             os.makedirs(dir)
 
-
-def main(args, config):    
-   
-    method = args.method
-    if args.method == "vluh":
-        kwargs = config["vluh"]
-    else:
-        kwargs = config["baselines"][method]
-    batch = args.batch
-
+def renew_model(args, kwargs):
     if not args.eval:
-        if method == "vaf":
+        if args.method == "vaf":
             if args.vlm.startswith("InternVL"):
                 from baselines.vaf.utils import vaf_renew_internvl
                 vaf_renew = vaf_renew_internvl
@@ -65,33 +56,52 @@ def main(args, config):
                 from baselines.vaf.utils import vaf_renew_qwenvl
                 vaf_renew = vaf_renew_qwenvl
             args.model = vaf_renew(args.model, **kwargs)
-        elif method == "memvr":
-            from baselines.memvr.utils import memvr_renew
+        elif args.method == "memvr":
+            if args.vlm.startswith("InternVL"):
+                from baselines.memvr.utils import memvr_renew_internvl
+                memvr_renew = memvr_renew_internvl
+            else:
+                from baselines.memvr.utils import memvr_renew_qwenvl
+                memvr_renew = memvr_renew_qwenvl
             args.model = memvr_renew(args.model, **kwargs)
 
-        subset = args.subset
         args.model.eval()
+
+
+def main(args, config):    
+   
+    if args.method == "vluh":
+        kwargs = config["vluh"]
+    else:
+        kwargs = config["baselines"][args.method]
+    batch = args.batch
+
+    renew_model(args, kwargs)
+    subset = args.subset
 
     ensure_dirs("results", f"results/{args.dataset}", f"results/{args.dataset}/{args.vlm}")
     save_path_root = f"results/{args.dataset}/{args.vlm}"
 
     if args.think:
-        save_path = f"{save_path_root}/ccs-think-{method}.jsonl"
+        save_path = f"{save_path_root}/ccs-think-{args.method}.jsonl"
         think = True
     else:
-        save_path = f"{save_path_root}/ccs-instruct-{method}.jsonl"
+        save_path = f"{save_path_root}/ccs-instruct-{args.method}.jsonl"
         think = False
 
+    # inference
     if not args.eval:
         with open(save_path, "w") as file:
             for sid in tqdm(range(0, len(subset), batch)):
-                outputs = chat(subset[sid : min(sid+batch, len(subset))], model=args.model, processor=args.processor, method=method, think=think, **kwargs)
+                outputs = chat(subset[sid : min(sid+batch, len(subset))], model=args.model, processor=args.processor, method=args.method, think=think, **kwargs)
                 for id, output in enumerate(outputs):
                     if id % 2 == 0:
                         result = {"id": sid * 2 + id, "sid": sid + id // 2, "type": "yes", "response": output}
                     else:
                         result = {"id": sid * 2 + id, "sid": sid + id // 2, "type": "no", "response": output}
                     file.write(json.dumps(result) + '\n')
+
+    # evaluation
     acc = 0
     with open(save_path, "r") as file:
         results = [json.loads(line) for line in file.readlines()]

@@ -7,8 +7,11 @@ from transformers.cache_utils import Cache
 from transformers.modeling_flash_attention_utils import FlashAttentionKwargs
 from transformers.models.qwen3.configuration_qwen3 import Qwen3Config
 from transformers.models.qwen3.modeling_qwen3 import Qwen3Attention, repeat_kv, apply_rotary_pos_emb
+from transformers.models.qwen3_vl.configuration_qwen3_vl import Qwen3VLTextConfig
 from transformers.models.qwen3_vl.modeling_qwen3_vl import Qwen3VLTextAttention
 
+
+# Adaptation for InternVL3.5
 class AttnAdapter4InternVL35(Qwen3Attention):
 
     def __init__(self, config: Qwen3Config, layer_idx: int, alpha: float, beta: float):
@@ -72,9 +75,27 @@ class AttnAdapter4InternVL35(Qwen3Attention):
 
         return attn_output, attn_weights
 
+
+def vaf_renew_internvl(model, **kwargs):
+    alpha = kwargs.get("alpha") if kwargs.get("alpha") is not None else 0.15
+    beta = kwargs.get("beta") if kwargs.get("beta") is not None else 0.1
+    layer_lower_bound = kwargs.get("layer_lower_bound") if kwargs.get("layer_lower_bound") is not None else 10
+    layer_upper_bound = kwargs.get("layer_upper_bound") if kwargs.get("layer_upper_bound") is not None else 16
+
+    for i, layer in enumerate(model.model.language_model.layers):
+        if i >= layer_lower_bound and i < layer_upper_bound:
+            attn_adap = AttnAdapter4InternVL35(layer.self_attn.config, i, alpha, beta).to(torch.bfloat16).to(model.device)
+            attn_adap.load_state_dict(layer.self_attn.state_dict())
+            layer.self_attn = attn_adap
+            print(f"Successfully Update Qwen3Attention {i} for VAF!")
+            
+    return model
+
+
+# Adaptation for Qwen3-VL
 class AttnAdapter4Qwen3VL(Qwen3VLTextAttention):
 
-    def __init__(self, config: Qwen3Config, layer_idx: int, alpha: float, beta: float):
+    def __init__(self, config: Qwen3VLTextConfig, layer_idx: int, alpha: float, beta: float):
         super().__init__(config, layer_idx)
         self.enh_para = 1 + alpha
         self.sup_para = 1 - beta
@@ -134,21 +155,7 @@ class AttnAdapter4Qwen3VL(Qwen3VLTextAttention):
         attn_output = self.o_proj(attn_output)
 
         return attn_output, attn_weights
-
-def vaf_renew_internvl(model, **kwargs):
-    alpha = kwargs.get("alpha") if kwargs.get("alpha") is not None else 0.15
-    beta = kwargs.get("beta") if kwargs.get("beta") is not None else 0.1
-    layer_lower_bound = kwargs.get("layer_lower_bound") if kwargs.get("layer_lower_bound") is not None else 10
-    layer_upper_bound = kwargs.get("layer_upper_bound") if kwargs.get("layer_upper_bound") is not None else 16
-
-    for i, layer in enumerate(model.model.language_model.layers):
-        if i >= layer_lower_bound and i < layer_upper_bound:
-            attn_adap = AttnAdapter4InternVL35(layer.self_attn.config, i, alpha, beta).to(torch.bfloat16).to(model.device)
-            attn_adap.load_state_dict(layer.self_attn.state_dict())
-            layer.self_attn = attn_adap
-            print(f"Successfully Update Qwen3Attention {i} for VAF!")
-            
-    return model
+    
 
 def vaf_renew_qwenvl(model, **kwargs):
     alpha = kwargs.get("alpha") if kwargs.get("alpha") is not None else 0.15

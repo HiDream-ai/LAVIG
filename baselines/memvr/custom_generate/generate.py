@@ -15,7 +15,8 @@ def generate(model, generation_config=None, **kwargs):
     eos_token_id = model.config.text_config.eos_token_id
 
     output_ids = inputs["input_ids"]
-    vision_features = model.get_image_features(inputs["pixel_values"])
+    image_grid_thw = inputs.get("image_grid_thw") if inputs.get("image_grid_thw") is not None else None
+    vision_features = model.get_image_features(inputs["pixel_values"], image_grid_thw=image_grid_thw)
 
     while cur_length < max_length:
         # memvr
