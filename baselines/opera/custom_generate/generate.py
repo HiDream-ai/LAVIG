@@ -167,6 +167,8 @@ def update_finished_beams(
 def generate(model, generation_config=None, **kwargs):
     
     inputs = kwargs["inputs"]
+    start_image_token_id = kwargs["start_image_token_id"]
+    end_image_token_id = kwargs["end_image_token_id"]
     num_beams = kwargs.get("num_beams") if kwargs.get("num_beams") is not None else 1
     scale_factor = kwargs.get("scale_factor") if kwargs.get("scale_factor") is not None else 50.0
     threshold = kwargs.get("threshold") if kwargs.get("threshold") is not None else 15
@@ -190,6 +192,9 @@ def generate(model, generation_config=None, **kwargs):
     past_key_values = DynamicCache(config=model.config)
     cache_position = torch.arange(input_ids.shape[1], dtype=torch.int64, device=model.device)
     eos_token_id = model.config.text_config.eos_token_id
+    output_ids = inputs["input_ids"]
+    image_start = torch.where(output_ids == start_image_token_id)[1]
+    image_end = torch.where(output_ids == end_image_token_id)[1] + 1
 
     stopping_criteria = StoppingCriteriaList()
     stopping_criteria.append(MaxLengthCriteria(max_length=max_length))
@@ -315,11 +320,17 @@ def generate(model, generation_config=None, **kwargs):
             local_score = 1e-7 * attn_local[..., j:, j].prod(-1).data
             attn_local_scores[..., j] = local_score.to(torch.float32)
         
+        cur_response_lens = attn_local.shape[-1]
+        attn_scores = []
+        for bid in range(attn_last.size(0)):
+            attn_scores.append(attn_last[bid:bid+1, :, -1, image_start[bid // num_beams]:image_end[bid // num_beams]].sum(-1))
+        attn_scores = torch.cat(attn_scores, dim=0)
+
         rollback_scores, rollback_locs = attn_local_scores.max(-1)
         rollback_loc = rollback_locs.mode().values.data
         rollback_loc = rollback_loc.mode().values.data
 
-        penalty_scores = rollback_scores
+        penalty_scores = - attn_scores if cur_response_lens <= 10 else rollback_scores
 
         candidate_token_scores -= penalty_weights * penalty_scores
 

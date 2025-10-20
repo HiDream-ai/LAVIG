@@ -119,6 +119,8 @@ def generate_completion_ids(model, processor, method, messages, **kwargs):
 
     elif method == "opera":
         # kwargs
+        start_image_token_id = processor.start_image_token_id if hasattr(processor, "start_image_token_id") else processor.vision_start_token_id
+        end_image_token_id = processor.end_image_token_id if hasattr(processor, "end_image_token_id") else processor.vision_end_token_id
         num_beams = kwargs.get("num_beams") if kwargs.get("num_beams") is not None else 1
         scale_factor = kwargs.get("scale_factor") if kwargs.get("scale_factor") is not None else 50.0
         threshold = kwargs.get("threshold") if kwargs.get("threshold") is not None else 15
@@ -130,6 +132,8 @@ def generate_completion_ids(model, processor, method, messages, **kwargs):
         # generation
         generate_ids = model.generate(
             inputs=inputs,
+            start_image_token_id=start_image_token_id,
+            end_image_token_id=end_image_token_id,
             num_beams=num_beams,
             scale_factor=scale_factor,
             threshold=threshold,
