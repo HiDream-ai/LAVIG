@@ -112,10 +112,9 @@ def main(args, config):
                 for sid in tqdm(range(0, len(subset), batch)):
                     outputs = chat(subset[sid : min(sid+batch, len(subset))], model=args.model, processor=args.processor, method=args.method, think=think, **kwargs)
                     for id, output in enumerate(outputs):
-                        if id % 2 == 0:
-                            result = {"id": sid * 2 + id, "sid": sid + id // 2, "type": "yes", "response": output}
-                        else:
-                            result = {"id": sid * 2 + id, "sid": sid + id // 2, "type": "no", "response": output}
+                        result = {"id": (start + sid) * 2 + id, "sid": start + sid + id // 2, "type": "yes", "response": output}
+                        if id % 2:
+                            result["type"] = "no"
                         file.write(json.dumps(result) + '\n')
 
     # evaluation
@@ -123,9 +122,9 @@ def main(args, config):
     with open(save_path, "r") as file:
         results = [json.loads(line) for line in file.readlines()]
         if args.end == -1:
-            results = results[start:]
+            results = results[start*2:]
         else:
-            results = results[start:end]
+            results = results[start*2:end*2]
         for item in results:
             answer = item["response"].lower().split("</think>")[-1].strip("\n")
             if answer.split(item["type"])[0] == "":
