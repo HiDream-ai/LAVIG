@@ -52,6 +52,7 @@ class AttnAdapter4InternVL35(Qwen3Attention):
 
         sys_lens = kwargs.get("system_prompt_length").tolist()
         img_lens = kwargs.get("image_prompt_length").tolist()
+        curr_attn_vis_scores = kwargs.get("curr_attn_vis_scores")
 
         if q_len != 1:
             for id, (sys_len, img_len) in enumerate(zip(sys_lens, img_lens)):
@@ -128,6 +129,7 @@ class AttnAdapter4Qwen3VL(Qwen3VLTextAttention):
 
         sys_lens = kwargs.get("system_prompt_length").tolist()
         img_lens = kwargs.get("image_prompt_length").tolist()
+        curr_attn_vis_scores = kwargs.get("curr_attn_vis_scores")
 
         if q_len != 1:
             for id, (sys_len, img_len) in enumerate(zip(sys_lens, img_lens)):

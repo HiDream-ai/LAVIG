@@ -99,7 +99,7 @@ def main(args, config):
         think = False
     ensure_dirs(save_path_root)
 
-    save_path = f"{save_path_root}/ccs-{args.method}.jsonl"
+    save_path = f"{save_path_root}/ccs-{args.method}{args.save_suffix}.jsonl"
 
     # inference
     if not args.eval:
@@ -147,6 +147,7 @@ def init():
     parser.add_argument("--end", type=int, default=-1)
     parser.add_argument("--cover", action="store_true")
     parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--save_suffix", type=str, default="")
     args = parser.parse_args() 
 
     config = OmegaConf.load("config.yaml")
