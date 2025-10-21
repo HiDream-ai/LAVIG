@@ -60,17 +60,22 @@ class AttnAdapter4InternVL35(Qwen3Attention):
         ma_window, ma_step = self.local_moving_window, self.local_moving_step    
 
         if q_len != 1:
-            self.batch_local_enh_cnt = torch.zeros(attn_weights.size(0), dtype=torch.int, device=attn_weights.device)
+            self.batch_local_enh_cnt = torch.zeros((attn_weights.size(0), ma_window+1), dtype=torch.int, device=attn_weights.device)
             for id, (sys_len, img_len) in enumerate(zip(sys_lens, img_lens)):
                 attn_weights[id, :, sys_len+img_len:, sys_len:sys_len+img_len] = self.global_scale * attn_weights[id, :, sys_len+img_len:, sys_len:sys_len+img_len]
         else:
             curr_attn_vis_scores = curr_attn_vis_scores[self.layer_idx, :, :]  # B * Q
+            self.batch_local_enh_cnt[:, :-1] = self.batch_local_enh_cnt[:, 1:]
             if curr_attn_vis_scores.size(-1) >= ma_window + ma_step:
                 alpha = curr_attn_vis_scores[:, -ma_window:].sum(dim=-1) / curr_attn_vis_scores[:, -(ma_window+ma_step):-ma_window].sum(dim=-1)
-                self.batch_local_enh_cnt[(alpha < self.local_drop_lambda) & (self.batch_local_enh_cnt < 3)] += 1
+                drop_lambda_mask = (alpha < self.local_drop_lambda)
+                upper_cnt_mask = (self.batch_local_enh_cnt[:, -1] < 3)
+                continue_enh_mask = (self.batch_local_enh_cnt[:, 0] == self.batch_local_enh_cnt[:, -1])
+                overall_mask = drop_lambda_mask & upper_cnt_mask & continue_enh_mask
+                self.batch_local_enh_cnt[overall_mask, -1] += 1
             for id, (sys_len, img_len) in enumerate(zip(sys_lens, img_lens)):
                 attn_weights[id, :, :, sys_len:sys_len+img_len] = self.global_scale * attn_weights[id, :, :, sys_len:sys_len+img_len]
-                attn_weights[id, :, :, sys_len:sys_len+img_len] = (self.local_scale ** self.batch_local_enh_cnt[id]) * attn_weights[id, :, :, sys_len:sys_len+img_len]
+                attn_weights[id, :, :, sys_len:sys_len+img_len] = (self.local_scale ** self.batch_local_enh_cnt[id, -1]) * attn_weights[id, :, :, sys_len:sys_len+img_len]
         
         if attention_mask is not None:
             attn_weights = attn_weights + attention_mask
@@ -153,17 +158,23 @@ class AttnAdapter4Qwen3VL(Qwen3VLTextAttention):
         ma_window, ma_step = self.local_moving_window, self.local_moving_step    
 
         if q_len != 1:
-            self.batch_local_enh_cnt = torch.zeros(attn_weights.size(0), dtype=torch.int, device=attn_weights.device)
+            self.batch_local_enh_cnt = torch.zeros((attn_weights.size(0), ma_window+1), dtype=torch.int, device=attn_weights.device)
             for id, (sys_len, img_len) in enumerate(zip(sys_lens, img_lens)):
                 attn_weights[id, :, sys_len+img_len:, sys_len:sys_len+img_len] = self.global_scale * attn_weights[id, :, sys_len+img_len:, sys_len:sys_len+img_len]
         else:
             curr_attn_vis_scores = curr_attn_vis_scores[self.layer_idx, :, :]  # B * Q
+            self.batch_local_enh_cnt[:, :-1] = self.batch_local_enh_cnt[:, 1:]
             if curr_attn_vis_scores.size(-1) >= ma_window + ma_step:
                 alpha = curr_attn_vis_scores[:, -ma_window:].sum(dim=-1) / curr_attn_vis_scores[:, -(ma_window+ma_step):-ma_window].sum(dim=-1)
-                self.batch_local_enh_cnt[(alpha < self.local_drop_lambda) & (self.batch_local_enh_cnt < 3)] += 1
+                drop_lambda_mask = (alpha < self.local_drop_lambda)
+                upper_cnt_mask = (self.batch_local_enh_cnt[:, -1] < 3)
+                continue_enh_mask = (self.batch_local_enh_cnt[:, 0] == self.batch_local_enh_cnt[:, -1])
+                overall_mask = drop_lambda_mask & upper_cnt_mask & continue_enh_mask
+                self.batch_local_enh_cnt[overall_mask, -1] += 1
+
             for id, (sys_len, img_len) in enumerate(zip(sys_lens, img_lens)):
                 attn_weights[id, :, :, sys_len:sys_len+img_len] = self.global_scale * attn_weights[id, :, :, sys_len:sys_len+img_len]
-                attn_weights[id, :, :, sys_len:sys_len+img_len] = (self.local_scale ** self.batch_local_enh_cnt[id]) * attn_weights[id, :, :, sys_len:sys_len+img_len]
+                attn_weights[id, :, :, sys_len:sys_len+img_len] = (self.local_scale ** self.batch_local_enh_cnt[id, -1]) * attn_weights[id, :, :, sys_len:sys_len+img_len]
         
         if attention_mask is not None:
             attn_weights = attn_weights + attention_mask
