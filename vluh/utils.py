@@ -14,11 +14,13 @@ from transformers.models.qwen3_vl.modeling_qwen3_vl import Qwen3VLTextAttention
 # Adaptation for InternVL3.5
 class AttnAdapter4InternVL35(Qwen3Attention):
 
-    def __init__(self, config: Qwen3Config, layer_idx: int, global_enh: float, local_enh: float, local_drop_lambda: float):
+    def __init__(self, config: Qwen3Config, layer_idx: int, global_enh: float, local_enh: float, local_drop_lambda: float, local_moving_window: int, local_moving_step: int):
         super().__init__(config, layer_idx)
         self.global_scale = 1 + global_enh
         self.local_scale = 1 + local_enh
         self.local_drop_lambda = local_drop_lambda
+        self.local_moving_window = local_moving_window
+        self.local_moving_step = local_moving_step
 
     def forward(
         self,
@@ -55,15 +57,17 @@ class AttnAdapter4InternVL35(Qwen3Attention):
         img_lens = kwargs.get("image_prompt_length").tolist()
         curr_attn_vis_scores = kwargs.get("curr_attn_vis_scores")
 
+        ma_window, ma_step = self.local_moving_window, self.local_moving_step    
+
         if q_len != 1:
             self.batch_local_enh_cnt = torch.zeros(attn_weights.size(0), dtype=torch.int, device=attn_weights.device)
             for id, (sys_len, img_len) in enumerate(zip(sys_lens, img_lens)):
                 attn_weights[id, :, sys_len+img_len:, sys_len:sys_len+img_len] = self.global_scale * attn_weights[id, :, sys_len+img_len:, sys_len:sys_len+img_len]
         else:
             curr_attn_vis_scores = curr_attn_vis_scores[self.layer_idx, :, :]  # B * Q
-            if curr_attn_vis_scores.size(-1) >= 8:
-                alpha = curr_attn_vis_scores[:, -5:].sum(dim=-1) / curr_attn_vis_scores[:, -8:-3].sum(dim=-1)
-                self.batch_local_enh_cnt[alpha < self.local_drop_lambda] += 1
+            if curr_attn_vis_scores.size(-1) >= ma_window + ma_step:
+                alpha = curr_attn_vis_scores[:, -ma_window:].sum(dim=-1) / curr_attn_vis_scores[:, -(ma_window+ma_step):-ma_window].sum(dim=-1)
+                self.batch_local_enh_cnt[(alpha < self.local_drop_lambda) & (self.batch_local_enh_cnt < 3)] += 1
             for id, (sys_len, img_len) in enumerate(zip(sys_lens, img_lens)):
                 attn_weights[id, :, :, sys_len:sys_len+img_len] = self.global_scale * attn_weights[id, :, :, sys_len:sys_len+img_len]
                 attn_weights[id, :, :, sys_len:sys_len+img_len] = (self.local_scale ** self.batch_local_enh_cnt[id]) * attn_weights[id, :, :, sys_len:sys_len+img_len]
@@ -84,11 +88,15 @@ class AttnAdapter4InternVL35(Qwen3Attention):
 
 def vluh_renew_internvl(model, **kwargs):
     global_enh = kwargs.get("global_enh") if kwargs.get("global_enh") is not None else 0.1
-    local_enh = kwargs.get("local_enh") if kwargs.get("local_enh") is not None else 0.01
-    local_drop_lambda = kwargs.get("local_drop_lambda") if kwargs.get("local_drop_lambda") is not None else 0.6
+    local_enh = kwargs.get("local_enh") if kwargs.get("local_enh") is not None else 0.05
+    local_drop_lambda = kwargs.get("local_drop_lambda") if kwargs.get("local_drop_lambda") is not None else 0.5
+    local_moving_window = kwargs.get("local_moving_window") if kwargs.get("local_moving_window") is not None else 6
+    local_moving_step = kwargs.get("local_moving_step") if kwargs.get("local_moving_step") is not None else 6
 
     for i, layer in enumerate(model.model.language_model.layers):
-        attn_adap = AttnAdapter4InternVL35(layer.self_attn.config, i, global_enh, local_enh, local_drop_lambda).to(torch.bfloat16).to(model.device)
+        attn_adap = AttnAdapter4InternVL35(
+            layer.self_attn.config, i, global_enh, local_enh, local_drop_lambda, local_moving_window, local_moving_step
+        ).to(torch.bfloat16).to(model.device)
         attn_adap.load_state_dict(layer.self_attn.state_dict())
         layer.self_attn = attn_adap
         print(f"Successfully Update Qwen3Attention {i} for VLUH!")
@@ -99,11 +107,13 @@ def vluh_renew_internvl(model, **kwargs):
 # Adaptation for Qwen3-VL
 class AttnAdapter4Qwen3VL(Qwen3VLTextAttention):
 
-    def __init__(self, config: Qwen3VLTextConfig, layer_idx: int, global_enh: float, local_enh: float, local_drop_lambda: float):
+    def __init__(self, config: Qwen3VLTextConfig, layer_idx: int, global_enh: float, local_enh: float, local_drop_lambda: float, local_moving_window: int, local_moving_step: int):
         super().__init__(config, layer_idx)
         self.global_scale = 1 + global_enh
         self.local_scale = 1 + local_enh
         self.local_drop_lambda = local_drop_lambda
+        self.local_moving_window = local_moving_window
+        self.local_moving_step = local_moving_step
 
     def forward(
         self,
@@ -138,7 +148,9 @@ class AttnAdapter4Qwen3VL(Qwen3VLTextAttention):
 
         sys_lens = kwargs.get("system_prompt_length").tolist()
         img_lens = kwargs.get("image_prompt_length").tolist()   
-        curr_attn_vis_scores = kwargs.get("curr_attn_vis_scores")     
+        curr_attn_vis_scores = kwargs.get("curr_attn_vis_scores") 
+
+        ma_window, ma_step = self.local_moving_window, self.local_moving_step    
 
         if q_len != 1:
             self.batch_local_enh_cnt = torch.zeros(attn_weights.size(0), dtype=torch.int, device=attn_weights.device)
@@ -146,9 +158,9 @@ class AttnAdapter4Qwen3VL(Qwen3VLTextAttention):
                 attn_weights[id, :, sys_len+img_len:, sys_len:sys_len+img_len] = self.global_scale * attn_weights[id, :, sys_len+img_len:, sys_len:sys_len+img_len]
         else:
             curr_attn_vis_scores = curr_attn_vis_scores[self.layer_idx, :, :]  # B * Q
-            if curr_attn_vis_scores.size(-1) >= 8:
-                alpha = curr_attn_vis_scores[:, -5:].sum(dim=-1) / curr_attn_vis_scores[:, -8:-3].sum(dim=-1)
-                self.batch_local_enh_cnt[alpha < self.local_drop_lambda] += 1
+            if curr_attn_vis_scores.size(-1) >= ma_window + ma_step:
+                alpha = curr_attn_vis_scores[:, -ma_window:].sum(dim=-1) / curr_attn_vis_scores[:, -(ma_window+ma_step):-ma_window].sum(dim=-1)
+                self.batch_local_enh_cnt[(alpha < self.local_drop_lambda) & (self.batch_local_enh_cnt < 3)] += 1
             for id, (sys_len, img_len) in enumerate(zip(sys_lens, img_lens)):
                 attn_weights[id, :, :, sys_len:sys_len+img_len] = self.global_scale * attn_weights[id, :, :, sys_len:sys_len+img_len]
                 attn_weights[id, :, :, sys_len:sys_len+img_len] = (self.local_scale ** self.batch_local_enh_cnt[id]) * attn_weights[id, :, :, sys_len:sys_len+img_len]
@@ -169,11 +181,15 @@ class AttnAdapter4Qwen3VL(Qwen3VLTextAttention):
 
 def vluh_renew_qwenvl(model, **kwargs):
     global_enh = kwargs.get("global_enh") if kwargs.get("global_enh") is not None else 0.1
-    local_enh = kwargs.get("local_enh") if kwargs.get("local_enh") is not None else 0.01
-    local_drop_lambda = kwargs.get("local_drop_lambda") if kwargs.get("local_drop_lambda") is not None else 0.6
+    local_enh = kwargs.get("local_enh") if kwargs.get("local_enh") is not None else 0.05
+    local_drop_lambda = kwargs.get("local_drop_lambda") if kwargs.get("local_drop_lambda") is not None else 0.5
+    local_moving_window = kwargs.get("local_moving_window") if kwargs.get("local_moving_window") is not None else 6
+    local_moving_step = kwargs.get("local_moving_step") if kwargs.get("local_moving_step") is not None else 6
 
     for i, layer in enumerate(model.model.language_model.layers):
-        attn_adap = AttnAdapter4Qwen3VL(layer.self_attn.config, i, global_enh, local_enh, local_drop_lambda).to(torch.bfloat16).to(model.device)
+        attn_adap = AttnAdapter4Qwen3VL(
+            layer.self_attn.config, i, global_enh, local_enh, local_drop_lambda, local_moving_window, local_moving_step
+        ).to(torch.bfloat16).to(model.device)
         attn_adap.load_state_dict(layer.self_attn.state_dict())
         layer.self_attn = attn_adap
         print(f"Successfully Update Qwen3VLTextAttention {i} for VLUH!")

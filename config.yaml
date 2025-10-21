@@ -21,7 +21,9 @@ vluh:
   max_new_tokens: 2048
   global_enh: 0.1
   local_enh: 0.05
-  local_drop_lambda: 0.6
+  local_drop_lambda: 0.5
+  local_moving_window: 6
+  local_moving_step: 6
   custom_generate: ./vluh
 
 baselines:
