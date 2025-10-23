@@ -57,10 +57,11 @@ class AttnAdapter4InternVL35(Qwen3Attention):
         img_lens = kwargs.get("image_prompt_length").tolist()
         curr_attn_vis_scores = kwargs.get("curr_attn_vis_scores")
 
-        ma_window, ma_step = self.local_moving_window, self.local_moving_step    
+        ma_window, ma_step = self.local_moving_window, self.local_moving_step
+        local_enh_cst_step = 10     
 
         if q_len != 1:
-            self.batch_local_enh_cnt = torch.zeros((attn_weights.size(0), ma_window+1), dtype=torch.int, device=attn_weights.device)
+            self.batch_local_enh_cnt = torch.zeros((attn_weights.size(0), local_enh_cst_step+1), dtype=torch.int, device=attn_weights.device)
             for id, (sys_len, img_len) in enumerate(zip(sys_lens, img_lens)):
                 attn_weights[id, :, sys_len+img_len:, sys_len:sys_len+img_len] = self.global_scale * attn_weights[id, :, sys_len+img_len:, sys_len:sys_len+img_len]
         else:
@@ -94,7 +95,7 @@ class AttnAdapter4InternVL35(Qwen3Attention):
 def vluh_renew_internvl(model, **kwargs):
     global_enh = kwargs.get("global_enh") if kwargs.get("global_enh") is not None else 0.1
     local_enh = kwargs.get("local_enh") if kwargs.get("local_enh") is not None else 0.05
-    local_drop_lambda = kwargs.get("local_drop_lambda") if kwargs.get("local_drop_lambda") is not None else 0.5
+    local_drop_lambda = kwargs.get("local_drop_lambda") if kwargs.get("local_drop_lambda") is not None else 0.6
     local_moving_window = kwargs.get("local_moving_window") if kwargs.get("local_moving_window") is not None else 6
     local_moving_step = kwargs.get("local_moving_step") if kwargs.get("local_moving_step") is not None else 6
 
@@ -155,10 +156,11 @@ class AttnAdapter4Qwen3VL(Qwen3VLTextAttention):
         img_lens = kwargs.get("image_prompt_length").tolist()   
         curr_attn_vis_scores = kwargs.get("curr_attn_vis_scores") 
 
-        ma_window, ma_step = self.local_moving_window, self.local_moving_step    
+        ma_window, ma_step = self.local_moving_window, self.local_moving_step
+        local_enh_cst_step = 10   
 
         if q_len != 1:
-            self.batch_local_enh_cnt = torch.zeros((attn_weights.size(0), ma_window+1), dtype=torch.int, device=attn_weights.device)
+            self.batch_local_enh_cnt = torch.zeros((attn_weights.size(0), local_enh_cst_step+1), dtype=torch.int, device=attn_weights.device)
             for id, (sys_len, img_len) in enumerate(zip(sys_lens, img_lens)):
                 attn_weights[id, :, sys_len+img_len:, sys_len:sys_len+img_len] = self.global_scale * attn_weights[id, :, sys_len+img_len:, sys_len:sys_len+img_len]
         else:
@@ -193,7 +195,7 @@ class AttnAdapter4Qwen3VL(Qwen3VLTextAttention):
 def vluh_renew_qwenvl(model, **kwargs):
     global_enh = kwargs.get("global_enh") if kwargs.get("global_enh") is not None else 0.1
     local_enh = kwargs.get("local_enh") if kwargs.get("local_enh") is not None else 0.05
-    local_drop_lambda = kwargs.get("local_drop_lambda") if kwargs.get("local_drop_lambda") is not None else 0.5
+    local_drop_lambda = kwargs.get("local_drop_lambda") if kwargs.get("local_drop_lambda") is not None else 0.6
     local_moving_window = kwargs.get("local_moving_window") if kwargs.get("local_moving_window") is not None else 6
     local_moving_step = kwargs.get("local_moving_step") if kwargs.get("local_moving_step") is not None else 6
 

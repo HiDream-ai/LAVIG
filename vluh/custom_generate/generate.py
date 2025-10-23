@@ -44,6 +44,7 @@ def generate(model, generation_config=None, **kwargs):
             attn_vis_scores.append(attn_vis_score)
         attn_vis_scores = torch.stack(attn_vis_scores, dim=0)  # l, B, Q
         attn_vis_scores = attn_vis_scores[:, :, -1:]
+        del attentions
 
         if curr_attn_vis_scores is None:
             curr_attn_vis_scores = attn_vis_scores
