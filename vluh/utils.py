@@ -2,25 +2,132 @@ import math
 import torch
 import torch.nn.functional as F
 from torch import nn
-from typing import Optional, Unpack
-from transformers.cache_utils import Cache
+from typing import Optional, Unpack, Union
+from transformers.utils import TransformersKwargs
+from transformers.cache_utils import Cache, DynamicCache
 from transformers.modeling_flash_attention_utils import FlashAttentionKwargs
 from transformers.models.qwen3.configuration_qwen3 import Qwen3Config
-from transformers.models.qwen3.modeling_qwen3 import Qwen3Attention, repeat_kv, apply_rotary_pos_emb
+from transformers.models.qwen3.modeling_qwen3 import Qwen3Model, Qwen3Attention, repeat_kv, apply_rotary_pos_emb
 from transformers.models.qwen3_vl.configuration_qwen3_vl import Qwen3VLTextConfig
-from transformers.models.qwen3_vl.modeling_qwen3_vl import Qwen3VLTextAttention
+from transformers.models.qwen3_vl.modeling_qwen3_vl import Qwen3VLTextModel, Qwen3VLTextAttention
+from transformers.modeling_outputs import BaseModelOutputWithPast
+from transformers.masking_utils import create_causal_mask, create_sliding_window_causal_mask
 
 
 # Adaptation for InternVL3.5
+class AdaptQwen3Model4InternVL35(Qwen3Model):
+
+    def __init__(self, config: Qwen3Config):
+        super().__init__(config)
+
+    def forward(
+        self,
+        input_ids: Optional[torch.LongTensor] = None,
+        attention_mask: Optional[torch.Tensor] = None,
+        position_ids: Optional[torch.LongTensor] = None,
+        past_key_values: Optional[Cache] = None,
+        inputs_embeds: Optional[torch.FloatTensor] = None,
+        use_cache: Optional[bool] = None,
+        cache_position: Optional[torch.LongTensor] = None,
+        **kwargs: Unpack[TransformersKwargs],
+    ) -> BaseModelOutputWithPast:
+        if (input_ids is None) ^ (inputs_embeds is not None):
+            raise ValueError("You must specify exactly one of input_ids or inputs_embeds")
+
+        if inputs_embeds is None:
+            inputs_embeds = self.embed_tokens(input_ids)
+
+        if use_cache and past_key_values is None:
+            past_key_values = DynamicCache(config=self.config)
+        past_key_values_cd = kwargs.get("past_key_values_cd")
+
+        if cache_position is None:
+            past_seen_tokens = past_key_values.get_seq_length() if past_key_values is not None else 0
+            cache_position = torch.arange(
+                past_seen_tokens, past_seen_tokens + inputs_embeds.shape[1], device=inputs_embeds.device
+            )
+
+        if position_ids is None:
+            position_ids = cache_position.unsqueeze(0)
+
+        # It may already have been prepared by e.g. `generate`
+        if not isinstance(causal_mask_mapping := attention_mask, dict):
+            # Prepare mask arguments
+            mask_kwargs = {
+                "config": self.config,
+                "input_embeds": inputs_embeds,
+                "attention_mask": attention_mask,
+                "cache_position": cache_position,
+                "past_key_values": past_key_values,
+                "position_ids": position_ids,
+            }
+            # Create the masks
+            causal_mask_mapping = {
+                "full_attention": create_causal_mask(**mask_kwargs),
+            }
+            # The sliding window alternating layers are not always activated depending on the config
+            if self.has_sliding_layers:
+                causal_mask_mapping["sliding_attention"] = create_sliding_window_causal_mask(**mask_kwargs)
+
+        hidden_states = inputs_embeds
+        hidden_states_cd = inputs_embeds.clone()
+        sys_lens = kwargs.get("system_prompt_length").tolist()
+        img_lens = kwargs.get("image_prompt_length").tolist()  
+
+        if hidden_states.size(1) != 1:
+            for id, (sys_len, img_len) in enumerate(zip(sys_lens, img_lens)):
+                hidden_states_cd[id, sys_len:sys_len+img_len, :] = torch.randn(
+                    (img_len, hidden_states.size(-1)), 
+                    dtype=hidden_states.dtype, device=hidden_states.device
+                )
+        prob_gap = None
+
+        # create position embeddings to be shared across the decoder layers
+        position_embeddings = self.rotary_emb(hidden_states, position_ids)
+        position_embeddings_cd = self.rotary_emb(hidden_states_cd, position_ids)
+
+        for decoder_layer in self.layers[: self.config.num_hidden_layers]:
+            hidden_states_temp = self.norm(hidden_states)[:, -1, :]
+            hidden_states_cd_temp = self.norm(hidden_states_cd)[:, -1, :]
+            logits_temp = self.lm_head(hidden_states_temp)
+            logits_cd_temp = self.lm_head(hidden_states_cd_temp)
+            prob_gap = (F.softmax(logits_temp, dim=-1).to(torch.float32) * F.softmax(logits_cd_temp, dim=-1).to(torch.float32)).sum(-1).to(hidden_states.dtype)
+            prob_gap = 1 - prob_gap
+
+            hidden_states = decoder_layer(
+                hidden_states,
+                attention_mask=causal_mask_mapping[decoder_layer.attention_type],
+                position_ids=position_ids,
+                past_key_values=past_key_values,
+                use_cache=use_cache,
+                cache_position=cache_position,
+                position_embeddings=position_embeddings,
+                **kwargs,
+            )
+
+            hidden_states_cd = decoder_layer(
+                hidden_states_cd,
+                attention_mask=causal_mask_mapping[decoder_layer.attention_type],
+                position_ids=position_ids,
+                past_key_values=past_key_values_cd,
+                cache_position=cache_position,
+                position_embeddings=position_embeddings_cd,
+                prob_gap=None,
+                **kwargs,
+            )
+
+        hidden_states = self.norm(hidden_states)
+        return BaseModelOutputWithPast(
+            last_hidden_state=hidden_states,
+            past_key_values=past_key_values if use_cache else None,
+        )
+
+
 class AttnAdapter4InternVL35(Qwen3Attention):
 
-    def __init__(self, config: Qwen3Config, layer_idx: int, global_enh: float, local_enh: float, local_drop_lambda: float, local_moving_window: int, local_moving_step: int):
+    def __init__(self, config: Qwen3Config, layer_idx: int, global_enh: float):
         super().__init__(config, layer_idx)
-        self.global_scale = 1 + global_enh
-        self.local_scale = 1 + local_enh
-        self.local_drop_lambda = local_drop_lambda
-        self.local_moving_window = local_moving_window
-        self.local_moving_step = local_moving_step
+        self.global_enh = global_enh
 
     def forward(
         self,
@@ -55,29 +162,19 @@ class AttnAdapter4InternVL35(Qwen3Attention):
 
         sys_lens = kwargs.get("system_prompt_length").tolist()
         img_lens = kwargs.get("image_prompt_length").tolist()
-        curr_attn_vis_scores = kwargs.get("curr_attn_vis_scores")
-
-        ma_window, ma_step = self.local_moving_window, self.local_moving_step
-        local_enh_cst_step = 10     
+        prob_gap = kwargs.get("prob_gap") 
 
         if q_len != 1:
-            self.batch_local_enh_cnt = torch.zeros((attn_weights.size(0), local_enh_cst_step+1), dtype=torch.int, device=attn_weights.device)
             for id, (sys_len, img_len) in enumerate(zip(sys_lens, img_lens)):
-                attn_weights[id, :, sys_len+img_len:, sys_len:sys_len+img_len] = self.global_scale * attn_weights[id, :, sys_len+img_len:, sys_len:sys_len+img_len]
+                alpha = 0 if prob_gap is None else prob_gap[id]
+                seq_length = attn_weights.size(-2)
+                attn_weights[id, :, sys_len+img_len:seq_length-1, sys_len:sys_len+img_len] *= 1 + self.global_enh
+                attn_weights[id, :, -1, sys_len:sys_len+img_len] *= 1 + self.global_enh * alpha
         else:
-            curr_attn_vis_scores = curr_attn_vis_scores[self.layer_idx, :, :]  # B * Q
-            self.batch_local_enh_cnt[:, :-1] = self.batch_local_enh_cnt[:, 1:]
-            if curr_attn_vis_scores.size(-1) >= ma_window + ma_step:
-                alpha = curr_attn_vis_scores[:, -ma_window:].sum(dim=-1) / curr_attn_vis_scores[:, -(ma_window+ma_step):-ma_window].sum(dim=-1)
-                drop_lambda_mask = (alpha < self.local_drop_lambda)
-                upper_cnt_mask = (self.batch_local_enh_cnt[:, -1] < 3)
-                continue_enh_mask = (self.batch_local_enh_cnt[:, 0] == self.batch_local_enh_cnt[:, -1])
-                overall_mask = drop_lambda_mask & upper_cnt_mask & continue_enh_mask
-                self.batch_local_enh_cnt[overall_mask, -1] += 1
             for id, (sys_len, img_len) in enumerate(zip(sys_lens, img_lens)):
-                attn_weights[id, :, :, sys_len:sys_len+img_len] = self.global_scale * attn_weights[id, :, :, sys_len:sys_len+img_len]
-                attn_weights[id, :, :, sys_len:sys_len+img_len] = (self.local_scale ** self.batch_local_enh_cnt[id, -1]) * attn_weights[id, :, :, sys_len:sys_len+img_len]
-        
+                alpha = 0 if prob_gap is None else prob_gap[id]
+                attn_weights[id, :, :, sys_len:sys_len+img_len] *= 1 + self.global_enh * alpha
+
         if attention_mask is not None:
             attn_weights = attn_weights + attention_mask
 
@@ -94,32 +191,154 @@ class AttnAdapter4InternVL35(Qwen3Attention):
 
 def vluh_renew_internvl(model, **kwargs):
     global_enh = kwargs.get("global_enh") if kwargs.get("global_enh") is not None else 0.1
-    local_enh = kwargs.get("local_enh") if kwargs.get("local_enh") is not None else 0.05
-    local_drop_lambda = kwargs.get("local_drop_lambda") if kwargs.get("local_drop_lambda") is not None else 0.6
-    local_moving_window = kwargs.get("local_moving_window") if kwargs.get("local_moving_window") is not None else 6
-    local_moving_step = kwargs.get("local_moving_step") if kwargs.get("local_moving_step") is not None else 6
+    llm_adap = AdaptQwen3Model4InternVL35(model.model.language_model.config).to(torch.bfloat16).to(model.device)
+    llm_adap.load_state_dict(model.model.language_model.state_dict())
+    llm_adap.lm_head = model.lm_head
+    model.model.language_model = llm_adap
+    print("Successfully Update Qwen3Model for VLUH - InternVL35!")
 
     for i, layer in enumerate(model.model.language_model.layers):
-        attn_adap = AttnAdapter4InternVL35(
-            layer.self_attn.config, i, global_enh, local_enh, local_drop_lambda, local_moving_window, local_moving_step
-        ).to(torch.bfloat16).to(model.device)
+        attn_adap = AttnAdapter4InternVL35(layer.self_attn.config, i, global_enh).to(torch.bfloat16).to(model.device)
         attn_adap.load_state_dict(layer.self_attn.state_dict())
         layer.self_attn = attn_adap
-        print(f"Successfully Update Qwen3Attention {i} for VLUH!")
+        print(f"Successfully Update Qwen3Attention {i} for VLUH - InternVL35!")
             
     return model
 
 
 # Adaptation for Qwen3-VL
+class AdaptQwen3Model4Qwen3VL(Qwen3VLTextModel):
+    def __init__(self, config: Qwen3VLTextConfig):
+        super().__init__(config)
+
+    def forward(
+        self,
+        input_ids: Optional[torch.LongTensor] = None,
+        attention_mask: Optional[torch.Tensor] = None,
+        position_ids: Optional[torch.LongTensor] = None,
+        past_key_values: Optional[Cache] = None,
+        inputs_embeds: Optional[torch.FloatTensor] = None,
+        use_cache: Optional[bool] = None,
+        cache_position: Optional[torch.LongTensor] = None,
+        # args for deepstack
+        visual_pos_masks: Optional[torch.Tensor] = None,
+        deepstack_visual_embeds: Optional[list[torch.Tensor]] = None,
+        **kwargs: Unpack[FlashAttentionKwargs],
+    ) -> Union[tuple, BaseModelOutputWithPast]:
+        if (input_ids is None) ^ (inputs_embeds is not None):
+            raise ValueError("You must specify exactly one of input_ids or inputs_embeds")
+
+        # torch.jit.trace() doesn't support cache objects in the output
+        if use_cache and past_key_values is None and not torch.jit.is_tracing():
+            past_key_values = DynamicCache(config=self.config)
+        past_key_values_cd = kwargs.get("past_key_values_cd")
+
+        if inputs_embeds is None:
+            inputs_embeds = self.embed_tokens(input_ids)
+
+        if cache_position is None:
+            past_seen_tokens = past_key_values.get_seq_length() if past_key_values is not None else 0
+            cache_position = torch.arange(
+                past_seen_tokens, past_seen_tokens + inputs_embeds.shape[1], device=inputs_embeds.device
+            )
+
+        # the hard coded `3` is for temporal, height and width.
+        if position_ids is None:
+            position_ids = cache_position.view(1, 1, -1).expand(3, inputs_embeds.shape[0], -1)
+        elif position_ids.ndim == 2:
+            position_ids = position_ids[None, ...].expand(3, position_ids.shape[0], -1)
+
+        if position_ids.ndim == 3 and position_ids.shape[0] == 4:
+            text_position_ids = position_ids[0]
+            position_ids = position_ids[1:]
+        else:
+            text_position_ids = position_ids[0]
+
+        attention_mask = create_causal_mask(
+            config=self.config,
+            input_embeds=inputs_embeds,
+            attention_mask=attention_mask,
+            cache_position=cache_position,
+            past_key_values=past_key_values,
+            position_ids=text_position_ids,
+        )
+
+        hidden_states = inputs_embeds
+        hidden_states_cd = inputs_embeds.clone()
+        sys_lens = kwargs.get("system_prompt_length").tolist()
+        img_lens = kwargs.get("image_prompt_length").tolist()  
+
+        if hidden_states.size(1) != 1:
+            for id, (sys_len, img_len) in enumerate(zip(sys_lens, img_lens)):
+                hidden_states_cd[id, sys_len:sys_len+img_len, :] = torch.randn(
+                    (img_len, hidden_states.size(-1)), 
+                    dtype=hidden_states.dtype, device=hidden_states.device
+                )
+        prob_gap = None
+
+        # create position embeddings to be shared across the decoder layers
+        position_embeddings = self.rotary_emb(hidden_states, position_ids)
+        position_embeddings_cd = self.rotary_emb(hidden_states_cd, position_ids)
+
+        # decoder layers
+        for layer_idx, decoder_layer in enumerate(self.layers):
+            hidden_states_temp = self.norm(hidden_states)[:, -1, :]
+            hidden_states_cd_temp = self.norm(hidden_states_cd)[:, -1, :]
+            logits_temp = self.lm_head(hidden_states_temp)
+            logits_cd_temp = self.lm_head(hidden_states_cd_temp)
+            prob_gap = (F.softmax(logits_temp, dim=-1).to(torch.float32) * F.softmax(logits_cd_temp, dim=-1).to(torch.float32)).sum(-1).to(hidden_states.dtype)
+            prob_gap = 1 - prob_gap
+
+            layer_outputs = decoder_layer(
+                hidden_states,
+                attention_mask=attention_mask,
+                position_ids=text_position_ids,
+                past_key_values=past_key_values,
+                cache_position=cache_position,
+                position_embeddings=position_embeddings,
+                prob_gap=prob_gap,
+                **kwargs,
+            )
+            hidden_states = layer_outputs
+
+            layer_outputs_cd = decoder_layer(
+                hidden_states_cd,
+                attention_mask=attention_mask,
+                position_ids=text_position_ids,
+                past_key_values=past_key_values_cd,
+                cache_position=cache_position,
+                position_embeddings=position_embeddings_cd,
+                prob_gap=None,
+                **kwargs,
+            )
+            hidden_states_cd = layer_outputs_cd
+
+            # add visual features to the hidden states of first several layers
+            if deepstack_visual_embeds is not None and layer_idx in range(len(deepstack_visual_embeds)):
+                hidden_states = self._deepstack_process(
+                    hidden_states,
+                    visual_pos_masks,
+                    deepstack_visual_embeds[layer_idx],
+                )
+                hidden_states_cd = self._deepstack_process(
+                    hidden_states_cd,
+                    visual_pos_masks,
+                    deepstack_visual_embeds[layer_idx],
+                )
+
+        hidden_states = self.norm(hidden_states)
+
+        return BaseModelOutputWithPast(
+            last_hidden_state=hidden_states,
+            past_key_values=past_key_values,
+        )
+
+
 class AttnAdapter4Qwen3VL(Qwen3VLTextAttention):
 
-    def __init__(self, config: Qwen3VLTextConfig, layer_idx: int, global_enh: float, local_enh: float, local_drop_lambda: float, local_moving_window: int, local_moving_step: int):
+    def __init__(self, config: Qwen3VLTextConfig, layer_idx: int, global_enh: float):
         super().__init__(config, layer_idx)
-        self.global_scale = 1 + global_enh
-        self.local_scale = 1 + local_enh
-        self.local_drop_lambda = local_drop_lambda
-        self.local_moving_window = local_moving_window
-        self.local_moving_step = local_moving_step
+        self.global_enh = global_enh
 
     def forward(
         self,
@@ -154,29 +373,19 @@ class AttnAdapter4Qwen3VL(Qwen3VLTextAttention):
 
         sys_lens = kwargs.get("system_prompt_length").tolist()
         img_lens = kwargs.get("image_prompt_length").tolist()   
-        curr_attn_vis_scores = kwargs.get("curr_attn_vis_scores") 
-
-        ma_window, ma_step = self.local_moving_window, self.local_moving_step
-        local_enh_cst_step = 10   
+        prob_gap = kwargs.get("prob_gap")
 
         if q_len != 1:
-            self.batch_local_enh_cnt = torch.zeros((attn_weights.size(0), local_enh_cst_step+1), dtype=torch.int, device=attn_weights.device)
             for id, (sys_len, img_len) in enumerate(zip(sys_lens, img_lens)):
-                attn_weights[id, :, sys_len+img_len:, sys_len:sys_len+img_len] = self.global_scale * attn_weights[id, :, sys_len+img_len:, sys_len:sys_len+img_len]
+                alpha = 0 if prob_gap is None else prob_gap[id]
+                seq_length = attn_weights.size(-2)
+                attn_weights[id, :, sys_len+img_len:seq_length-1, sys_len:sys_len+img_len] *= 1 + self.global_enh
+                attn_weights[id, :, -1, sys_len:sys_len+img_len] *= 1 + self.global_enh * alpha
         else:
-            curr_attn_vis_scores = curr_attn_vis_scores[self.layer_idx, :, :]  # B * Q
-            self.batch_local_enh_cnt[:, :-1] = self.batch_local_enh_cnt[:, 1:]
-            if curr_attn_vis_scores.size(-1) >= ma_window + ma_step:
-                alpha = curr_attn_vis_scores[:, -ma_window:].sum(dim=-1) / curr_attn_vis_scores[:, -(ma_window+ma_step):-ma_window].sum(dim=-1)
-                drop_lambda_mask = (alpha < self.local_drop_lambda)
-                upper_cnt_mask = (self.batch_local_enh_cnt[:, -1] < 3)
-                continue_enh_mask = (self.batch_local_enh_cnt[:, 0] == self.batch_local_enh_cnt[:, -1])
-                overall_mask = drop_lambda_mask & upper_cnt_mask & continue_enh_mask
-                self.batch_local_enh_cnt[overall_mask, -1] += 1
-
             for id, (sys_len, img_len) in enumerate(zip(sys_lens, img_lens)):
-                attn_weights[id, :, :, sys_len:sys_len+img_len] = self.global_scale * attn_weights[id, :, :, sys_len:sys_len+img_len]
-                attn_weights[id, :, :, sys_len:sys_len+img_len] = (self.local_scale ** self.batch_local_enh_cnt[id, -1]) * attn_weights[id, :, :, sys_len:sys_len+img_len]
+                alpha = 0 if prob_gap is None else prob_gap[id]
+                attn_weights[id, :, :, sys_len:sys_len+img_len] *= 1 + self.global_enh * alpha
+                # attn_weights[id, :, :, sys_len:sys_len+img_len] = (self.local_scale ** self.batch_local_enh_cnt[id, -1]) * attn_weights[id, :, :, sys_len:sys_len+img_len]
         
         if attention_mask is not None:
             attn_weights = attn_weights + attention_mask
@@ -194,17 +403,16 @@ class AttnAdapter4Qwen3VL(Qwen3VLTextAttention):
 
 def vluh_renew_qwenvl(model, **kwargs):
     global_enh = kwargs.get("global_enh") if kwargs.get("global_enh") is not None else 0.1
-    local_enh = kwargs.get("local_enh") if kwargs.get("local_enh") is not None else 0.05
-    local_drop_lambda = kwargs.get("local_drop_lambda") if kwargs.get("local_drop_lambda") is not None else 0.6
-    local_moving_window = kwargs.get("local_moving_window") if kwargs.get("local_moving_window") is not None else 6
-    local_moving_step = kwargs.get("local_moving_step") if kwargs.get("local_moving_step") is not None else 6
+    llm_adap = AdaptQwen3Model4Qwen3VL(model.model.language_model.config).to(torch.bfloat16).to(model.device)
+    llm_adap.load_state_dict(model.model.language_model.state_dict())
+    llm_adap.lm_head = model.lm_head
+    model.model.language_model = llm_adap
+    print("Successfully Update Qwen3VLTextModel for VLUH - Qwen3VL!")
 
     for i, layer in enumerate(model.model.language_model.layers):
-        attn_adap = AttnAdapter4Qwen3VL(
-            layer.self_attn.config, i, global_enh, local_enh, local_drop_lambda, local_moving_window, local_moving_step
-        ).to(torch.bfloat16).to(model.device)
+        attn_adap = AttnAdapter4Qwen3VL(layer.self_attn.config, i, global_enh).to(torch.bfloat16).to(model.device)
         attn_adap.load_state_dict(layer.self_attn.state_dict())
         layer.self_attn = attn_adap
-        print(f"Successfully Update Qwen3VLTextAttention {i} for VLUH!")
+        print(f"Successfully Update Qwen3VLTextAttention {i} for VLUH - Qwen3VL!")
             
     return model
