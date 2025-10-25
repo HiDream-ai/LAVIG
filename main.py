@@ -112,7 +112,8 @@ def main(args, config):
                 for sid in tqdm(range(0, len(subset), batch)):
                     outputs = chat(subset[sid : min(sid+batch, len(subset))], model=args.model, processor=args.processor, method=args.method, think=think, **kwargs)
                     for id, output in enumerate(outputs):
-                        result = {"id": (start + sid) * 2 + id, "sid": start + sid + id // 2, "type": "yes", "response": output}
+                        answer = output.lower().split("</think>")[-1].strip("\n")
+                        result = {"id": (start + sid) * 2 + id, "sid": start + sid + id // 2, "type": "yes", "answer": answer, "response": output}
                         if id % 2:
                             result["type"] = "no"
                         file.write(json.dumps(result) + '\n')

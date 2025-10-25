@@ -17,8 +17,9 @@ from transformers.masking_utils import create_causal_mask, create_sliding_window
 # Adaptation for InternVL3.5
 class AdaptQwen3Model4InternVL35(Qwen3Model):
 
-    def __init__(self, config: Qwen3Config):
+    def __init__(self, config: Qwen3Config, alpha: float):
         super().__init__(config)
+        self.alpha = alpha
 
     def forward(
         self,
@@ -117,6 +118,9 @@ class AdaptQwen3Model4InternVL35(Qwen3Model):
             )
 
         hidden_states = self.norm(hidden_states)
+        hidden_states_cd = self.norm(hidden_states_cd)
+        hidden_states = (1 + self.alpha) * hidden_states - self.alpha * hidden_states_cd
+        
         return BaseModelOutputWithPast(
             last_hidden_state=hidden_states,
             past_key_values=past_key_values if use_cache else None,
@@ -191,7 +195,8 @@ class AttnAdapter4InternVL35(Qwen3Attention):
 
 def vluh_renew_internvl(model, **kwargs):
     global_enh = kwargs.get("global_enh") if kwargs.get("global_enh") is not None else 0.1
-    llm_adap = AdaptQwen3Model4InternVL35(model.model.language_model.config).to(torch.bfloat16).to(model.device)
+    alpha = kwargs.get("alpha") if kwargs.get("alpha") is not None else 0.5
+    llm_adap = AdaptQwen3Model4InternVL35(model.model.language_model.config, alpha).to(torch.bfloat16).to(model.device)
     llm_adap.load_state_dict(model.model.language_model.state_dict())
     llm_adap.lm_head = model.lm_head
     model.model.language_model = llm_adap
@@ -208,8 +213,9 @@ def vluh_renew_internvl(model, **kwargs):
 
 # Adaptation for Qwen3-VL
 class AdaptQwen3Model4Qwen3VL(Qwen3VLTextModel):
-    def __init__(self, config: Qwen3VLTextConfig):
+    def __init__(self, config: Qwen3VLTextConfig, alpha: float):
         super().__init__(config)
+        self.alpha = alpha
 
     def forward(
         self,
@@ -327,6 +333,8 @@ class AdaptQwen3Model4Qwen3VL(Qwen3VLTextModel):
                 )
 
         hidden_states = self.norm(hidden_states)
+        hidden_states_cd = self.norm(hidden_states_cd)
+        hidden_states = (1 + self.alpha) * hidden_states - self.alpha * hidden_states_cd
 
         return BaseModelOutputWithPast(
             last_hidden_state=hidden_states,
@@ -403,7 +411,8 @@ class AttnAdapter4Qwen3VL(Qwen3VLTextAttention):
 
 def vluh_renew_qwenvl(model, **kwargs):
     global_enh = kwargs.get("global_enh") if kwargs.get("global_enh") is not None else 0.1
-    llm_adap = AdaptQwen3Model4Qwen3VL(model.model.language_model.config).to(torch.bfloat16).to(model.device)
+    alpha = kwargs.get("alpha") if kwargs.get("alpha") is not None else 0.5
+    llm_adap = AdaptQwen3Model4Qwen3VL(model.model.language_model.config, alpha).to(torch.bfloat16).to(model.device)
     llm_adap.load_state_dict(model.model.language_model.state_dict())
     llm_adap.lm_head = model.lm_head
     model.model.language_model = llm_adap

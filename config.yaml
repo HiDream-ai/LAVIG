@@ -20,6 +20,7 @@ model:
 vluh:
   max_new_tokens: 2048
   global_enh: 0.1
+  alpha: 0.5
   local_enh: 0.05
   local_drop_lambda: 0.6
   local_moving_window: 6
