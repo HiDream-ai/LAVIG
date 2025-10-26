@@ -103,6 +103,7 @@ class AdaptQwen3Model4InternVL35(Qwen3Model):
                 use_cache=use_cache,
                 cache_position=cache_position,
                 position_embeddings=position_embeddings,
+                prob_gap=prob_gap,
                 **kwargs,
             )
 
