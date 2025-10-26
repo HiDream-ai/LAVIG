@@ -6,6 +6,7 @@ def generate(model, generation_config=None, **kwargs):
     inputs = kwargs["inputs"]
     start_image_token_id = kwargs["start_image_token_id"]
     end_image_token_id = kwargs["end_image_token_id"]
+    ema_beta = kwargs["ema_beta"] if kwargs.get("ema_beta") is not None else 0.9
     image_token_id = model.config.image_token_id
 
     generation_config = generation_config or model.generation_config  # default to the model generation config
@@ -22,7 +23,8 @@ def generate(model, generation_config=None, **kwargs):
     system_prompt_length = torch.where(output_ids == start_image_token_id)[1]
     image_prompt_length = torch.where(output_ids == end_image_token_id)[1]
     image_prompt_length = image_prompt_length - system_prompt_length + 1
-    # curr_attn_vis_scores = None
+    output_attentions = False
+    curr_attn_vis_scores = None
 
     while cur_length < max_length:
         # vluh
@@ -33,8 +35,25 @@ def generate(model, generation_config=None, **kwargs):
             past_key_values_cd=past_key_values_cd,
             system_prompt_length=system_prompt_length,
             image_prompt_length=image_prompt_length,
+            output_attentions=output_attentions,
+            curr_attn_vis_scores=curr_attn_vis_scores,
             use_cache=True
         )
+
+        if output_attentions:
+            attentions = outputs.attentions    # l, [B, H, 1, KV]
+            attn_vis_mask = (output_ids == image_token_id)
+            attn_vis_mask = attn_vis_mask[:, None, None, :]
+            attn_vis_scores = []
+            for attention in attentions:
+                attn_vis_score = (attention[..., :attn_vis_mask.size(-1)] * attn_vis_mask).sum(dim=-1)
+                attn_vis_scores.append(attn_vis_score)
+            attn_vis_scores = torch.stack(attn_vis_scores, dim=0)  # l, B, H, 1
+
+            if curr_attn_vis_scores is None:
+                curr_attn_vis_scores = attn_vis_scores
+            else:
+                curr_attn_vis_scores = curr_attn_vis_scores * ema_beta + attn_vis_scores * (1 - ema_beta)
 
         logits = outputs.logits
         next_token_logits = logits[:, -1, :]
@@ -53,6 +72,7 @@ def generate(model, generation_config=None, **kwargs):
         output_ids = torch.cat((output_ids, next_tokens), dim=-1)
             
         cur_length += 1
+        output_attentions = True
 
         if finished_mask.all():
             break
