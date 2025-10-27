@@ -187,7 +187,7 @@ class AttnAdapter4InternVL35(Qwen3Attention):
                     gap_weight = 0 if prob_gap is None else prob_gap[id]
                     attn_weights[id, :, :, sys_len:sys_len+img_len] *= 1 + self.global_enh * gap_weight
                     if tts_enh_ratio is not None:
-                        attn_weights[id, :, :, sys_len:sys_len+img_len] *= tts_enh_ratio[self.layer_idx, id, 0].item()
+                        attn_weights[id, :, :, sys_len:sys_len+img_len] *= 1 + tts_enh_ratio[id].item()
 
         if attention_mask is not None:
             attn_weights = attn_weights + attention_mask
@@ -411,7 +411,7 @@ class AttnAdapter4Qwen3VL(Qwen3VLTextAttention):
                     gap_weight = 0 if prob_gap is None else prob_gap[id]
                     attn_weights[id, :, :, sys_len:sys_len+img_len] *= 1 + self.global_enh * gap_weight
                     if tts_enh_ratio is not None:
-                        attn_weights[id, :, :, sys_len:sys_len+img_len] *= tts_enh_ratio[self.layer_idx, id, 0].item()
+                        attn_weights[id, :, :, sys_len:sys_len+img_len] *= 1 + tts_enh_ratio[id].item()
         
         if attention_mask is not None:
             attn_weights = attn_weights + attention_mask
