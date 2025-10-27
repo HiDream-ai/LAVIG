@@ -138,6 +138,7 @@ def init():
     parser = ArgumentParser()
     parser.add_argument("--method", type=str, default="vluh")
     parser.add_argument("--dataset", type=str, default="PhD")
+    parser.add_argument("--config", type=str, default="config")
     parser.add_argument("--vlm", type=str, default="internvl35", choices=["internvl35", "qwen3vl"])
     parser.add_argument("--size", type=str, default="4b", choices=["4b", "8b"])
     parser.add_argument("--batch", type=int, default=8)
@@ -150,7 +151,7 @@ def init():
     parser.add_argument("--save_suffix", type=str, default="")
     args = parser.parse_args() 
 
-    config = OmegaConf.load("config.yaml")
+    config = OmegaConf.load(f"{args.config}.yaml")
     set_overall_seed(args.seed)
 
     if not args.eval:
