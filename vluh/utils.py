@@ -134,10 +134,9 @@ class AdaptQwen3Model4InternVL35(Qwen3Model):
 
 class AttnAdapter4InternVL35(Qwen3Attention):
 
-    def __init__(self, config: Qwen3Config, layer_idx: int, global_enh: float, ema_beta: float):
+    def __init__(self, config: Qwen3Config, layer_idx: int, global_enh: float):
         super().__init__(config, layer_idx)
         self.global_enh = global_enh
-        self.ema_beta = ema_beta
 
     def forward(
         self,
@@ -174,8 +173,9 @@ class AttnAdapter4InternVL35(Qwen3Attention):
         img_lens = kwargs.get("image_prompt_length").tolist()
         no_image = kwargs.get("no_image")   
         prob_gap = kwargs.get("prob_gap")
+        tts_enh_ratio = kwargs.get("tts_enh_ratio")
 
-        if not no_image: 
+        if not no_image:
             if q_len != 1:
                 for id, (sys_len, img_len) in enumerate(zip(sys_lens, img_lens)):
                     gap_weight = 0 if prob_gap is None else prob_gap[id]
@@ -186,15 +186,8 @@ class AttnAdapter4InternVL35(Qwen3Attention):
                 for id, (sys_len, img_len) in enumerate(zip(sys_lens, img_lens)):
                     gap_weight = 0 if prob_gap is None else prob_gap[id]
                     attn_weights[id, :, :, sys_len:sys_len+img_len] *= 1 + self.global_enh * gap_weight
-                curr_attn_vis_scores = kwargs.get("curr_attn_vis_scores")
-                if curr_attn_vis_scores is not None:
-                    attn_weights_temp = attn_weights + attention_mask
-                    attn_weights_temp = nn.functional.softmax(attn_weights_temp, dim=-1, dtype=torch.float32).to(query_states.dtype)
-                    for id, (sys_len, img_len) in enumerate(zip(sys_lens, img_lens)):
-                        attn_weights_temp_id = attn_weights_temp[id, :, :, sys_len:sys_len+img_len].sum(-1)  # H, 1
-                        drop_rate = torch.clamp(1 - attn_weights_temp_id / curr_attn_vis_scores[self.layer_idx, id, ...], 0)
-                        local_enh = drop_rate * (1 - self.ema_beta)
-                        attn_weights[id, :, :, sys_len:sys_len+img_len] *= 1 + local_enh.unsqueeze(-1)
+                    if tts_enh_ratio is not None:
+                        attn_weights[id, :, :, sys_len:sys_len+img_len] *= tts_enh_ratio[self.layer_idx, id, 0].item()
 
         if attention_mask is not None:
             attn_weights = attn_weights + attention_mask
@@ -213,7 +206,7 @@ class AttnAdapter4InternVL35(Qwen3Attention):
 def vluh_renew_internvl(model, **kwargs):
     global_enh = kwargs.get("global_enh") if kwargs.get("global_enh") is not None else 0.1
     alpha = kwargs.get("alpha") if kwargs.get("alpha") is not None else 0.5
-    ema_beta = kwargs.get("ema_beta") if kwargs.get("ema_beta") is not None else 0.9
+
     llm_adap = AdaptQwen3Model4InternVL35(model.model.language_model.config, alpha).to(torch.bfloat16).to(model.device)
     llm_adap.load_state_dict(model.model.language_model.state_dict())
     llm_adap.lm_head = model.lm_head
@@ -221,7 +214,7 @@ def vluh_renew_internvl(model, **kwargs):
     print("Successfully Update Qwen3Model for VLUH - InternVL35!")
 
     for i, layer in enumerate(model.model.language_model.layers):
-        attn_adap = AttnAdapter4InternVL35(layer.self_attn.config, i, global_enh, ema_beta).to(torch.bfloat16).to(model.device)
+        attn_adap = AttnAdapter4InternVL35(layer.self_attn.config, i, global_enh).to(torch.bfloat16).to(model.device)
         attn_adap.load_state_dict(layer.self_attn.state_dict())
         layer.self_attn = attn_adap
         print(f"Successfully Update Qwen3Attention {i} for VLUH - InternVL35!")
@@ -365,10 +358,9 @@ class AdaptQwen3Model4Qwen3VL(Qwen3VLTextModel):
 
 class AttnAdapter4Qwen3VL(Qwen3VLTextAttention):
 
-    def __init__(self, config: Qwen3VLTextConfig, layer_idx: int, global_enh: float, ema_beta: float):
+    def __init__(self, config: Qwen3VLTextConfig, layer_idx: int, global_enh: float):
         super().__init__(config, layer_idx)
         self.global_enh = global_enh
-        self.ema_beta = ema_beta
 
     def forward(
         self,
@@ -405,6 +397,7 @@ class AttnAdapter4Qwen3VL(Qwen3VLTextAttention):
         img_lens = kwargs.get("image_prompt_length").tolist()
         no_image = kwargs.get("no_image")   
         prob_gap = kwargs.get("prob_gap")
+        tts_enh_ratio = kwargs.get("tts_enh_ratio")
 
         if not no_image:
             if q_len != 1:
@@ -417,15 +410,8 @@ class AttnAdapter4Qwen3VL(Qwen3VLTextAttention):
                 for id, (sys_len, img_len) in enumerate(zip(sys_lens, img_lens)):
                     gap_weight = 0 if prob_gap is None else prob_gap[id]
                     attn_weights[id, :, :, sys_len:sys_len+img_len] *= 1 + self.global_enh * gap_weight
-                curr_attn_vis_scores = kwargs.get("curr_attn_vis_scores")
-                if curr_attn_vis_scores is not None:
-                    attn_weights_temp = attn_weights + attention_mask
-                    attn_weights_temp = nn.functional.softmax(attn_weights_temp, dim=-1, dtype=torch.float32).to(query_states.dtype)
-                    for id, (sys_len, img_len) in enumerate(zip(sys_lens, img_lens)):
-                        attn_weights_temp_id = attn_weights_temp[id, :, :, sys_len:sys_len+img_len].sum(-1)  # H, 1
-                        drop_rate = torch.clamp(1 - attn_weights_temp_id / curr_attn_vis_scores[self.layer_idx, id, ...], 0)
-                        local_enh = drop_rate * (1 - self.ema_beta)
-                        attn_weights[id, :, :, sys_len:sys_len+img_len] *= 1 + local_enh.unsqueeze(-1)
+                    if tts_enh_ratio is not None:
+                        attn_weights[id, :, :, sys_len:sys_len+img_len] *= tts_enh_ratio[self.layer_idx, id, 0].item()
         
         if attention_mask is not None:
             attn_weights = attn_weights + attention_mask
@@ -444,7 +430,7 @@ class AttnAdapter4Qwen3VL(Qwen3VLTextAttention):
 def vluh_renew_qwenvl(model, **kwargs):
     global_enh = kwargs.get("global_enh") if kwargs.get("global_enh") is not None else 0.1
     alpha = kwargs.get("alpha") if kwargs.get("alpha") is not None else 0.5
-    ema_beta = kwargs.get("ema_beta") if kwargs.get("ema_beta") is not None else 0.9
+
     llm_adap = AdaptQwen3Model4Qwen3VL(model.model.language_model.config, alpha).to(torch.bfloat16).to(model.device)
     llm_adap.load_state_dict(model.model.language_model.state_dict())
     llm_adap.lm_head = model.lm_head
@@ -452,7 +438,7 @@ def vluh_renew_qwenvl(model, **kwargs):
     print("Successfully Update Qwen3VLTextModel for VLUH - Qwen3VL!")
 
     for i, layer in enumerate(model.model.language_model.layers):
-        attn_adap = AttnAdapter4Qwen3VL(layer.self_attn.config, i, global_enh, ema_beta).to(torch.bfloat16).to(model.device)
+        attn_adap = AttnAdapter4Qwen3VL(layer.self_attn.config, i, global_enh).to(torch.bfloat16).to(model.device)
         attn_adap.load_state_dict(layer.self_attn.state_dict())
         layer.self_attn = attn_adap
         print(f"Successfully Update Qwen3VLTextAttention {i} for VLUH - Qwen3VL!")

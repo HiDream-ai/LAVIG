@@ -6,7 +6,7 @@ def generate(model, generation_config=None, **kwargs):
     inputs = kwargs["inputs"]
     start_image_token_id = kwargs["start_image_token_id"]
     end_image_token_id = kwargs["end_image_token_id"]
-    ema_beta = kwargs["ema_beta"] if kwargs.get("ema_beta") is not None else 0.9
+    tts_beta = kwargs["tts_beta"] if kwargs.get("tts_beta") is not None else 0.05
     image_token_id = model.config.image_token_id
 
     generation_config = generation_config or model.generation_config  # default to the model generation config
@@ -18,13 +18,14 @@ def generate(model, generation_config=None, **kwargs):
     cache_position = torch.arange(inputs["input_ids"].shape[1], dtype=torch.int64, device=model.device)
     finished_mask = torch.zeros(inputs["input_ids"].shape[0], dtype=torch.bool, device=model.device)
     eos_token_id = model.config.text_config.eos_token_id
+    eos_dot_token_id = 13  # period, for internvl35 and qwen3vl
 
     output_ids = inputs["input_ids"]
     system_prompt_length = torch.where(output_ids == start_image_token_id)[1]
     image_prompt_length = torch.where(output_ids == end_image_token_id)[1]
     image_prompt_length = image_prompt_length - system_prompt_length + 1
     output_attentions = False
-    curr_attn_vis_scores = None
+    tts_enh_ratio = None
 
     while cur_length < max_length:
         # vluh
@@ -36,7 +37,7 @@ def generate(model, generation_config=None, **kwargs):
             system_prompt_length=system_prompt_length,
             image_prompt_length=image_prompt_length,
             output_attentions=output_attentions,
-            curr_attn_vis_scores=curr_attn_vis_scores,
+            tts_enh_ratio=tts_enh_ratio,
             use_cache=True
         )
 
@@ -48,12 +49,13 @@ def generate(model, generation_config=None, **kwargs):
             for attention in attentions:
                 attn_vis_score = (attention[..., :attn_vis_mask.size(-1)] * attn_vis_mask).sum(dim=-1)
                 attn_vis_scores.append(attn_vis_score)
-            attn_vis_scores = torch.stack(attn_vis_scores, dim=0)  # l, B, H, 1
+            attn_vis_scores = torch.stack(attn_vis_scores, dim=0).mean(-2)  # l, B, 1
 
-            if curr_attn_vis_scores is None:
-                curr_attn_vis_scores = attn_vis_scores
-            else:
-                curr_attn_vis_scores = curr_attn_vis_scores * ema_beta + attn_vis_scores * (1 - ema_beta)
+            if tts_enh_ratio is None:
+                tts_enh_ratio = torch.ones_like(attn_vis_scores, dtype=attn_vis_scores.dtype, device=attn_vis_scores.device)  # l, B, 1
+                last_vis_scores = - torch.ones_like(attn_vis_scores, dtype=attn_vis_scores.dtype, device=attn_vis_scores.device)  # l, B, 1
+                first_vis_scores = - torch.ones_like(attn_vis_scores, dtype=attn_vis_scores.dtype, device=attn_vis_scores.device)  # l, B, 1
+                tts_enh_cnt = torch.zeros(inputs["input_ids"].size(0), dtype=torch.int, device=model.device)
 
         logits = outputs.logits
         next_token_logits = logits[:, -1, :]
@@ -61,6 +63,15 @@ def generate(model, generation_config=None, **kwargs):
 
         finished_mask = finished_mask | (next_tokens == eos_token_id)
         next_tokens = torch.where(finished_mask, eos_token_id, next_tokens).unsqueeze(-1)
+
+        # tts enhancement
+        for id in range(next_tokens.size(0)):
+            if next_tokens[id, 0] == eos_dot_token_id and tts_enh_cnt[id] <= 5:
+                tts_enh_cnt[id] += 1
+                if first_vis_scores[0, id, 0] < 0:
+                    first_vis_scores[:, id, :] = attn_vis_scores[:, id, :].clone()
+                tts_enh_ratio[:, id, :] = tts_enh_ratio[:, id, :] * (1 + tts_beta * torch.clamp(attn_vis_scores[:, id, :] / last_vis_scores[:, id, :], min=0, max=1))
+                last_vis_scores[:, id, :] = attn_vis_scores[:, id, :].clone()
 
         attention_mask = inputs["attention_mask"]
         attention_mask = torch.cat([
