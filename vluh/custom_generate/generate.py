@@ -67,8 +67,8 @@ def generate(model, generation_config=None, **kwargs):
 
         # tts enhancement
         for id in range(next_tokens.size(0)):
-            if next_tokens[id, 0] == eos_dot_token_id and tts_enh_cnt[id] < 4:
-                tts_enh_ratio[id] += tts_beta
+            if next_tokens[id, 0] == eos_dot_token_id:
+                tts_enh_ratio[id] += tts_beta * (0.5 ** tts_enh_cnt[id])
                 tts_enh_cnt[id] += 1
                 # if first_vis_scores[0, id, 0] < 0:
                 #     first_vis_scores[:, id, :] = attn_vis_scores[:, id, :].clone()
