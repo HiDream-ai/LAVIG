@@ -6,7 +6,7 @@ def generate(model, generation_config=None, **kwargs):
     inputs = kwargs["inputs"]
     start_image_token_id = kwargs["start_image_token_id"]
     end_image_token_id = kwargs["end_image_token_id"]
-    tts_beta = kwargs["tts_beta"] if kwargs.get("tts_beta") is not None else 0.05
+    tts_beta = kwargs["tts_beta"] if kwargs.get("tts_beta") is not None else 0.1
     image_token_id = model.config.image_token_id
 
     generation_config = generation_config or model.generation_config  # default to the model generation config
@@ -70,7 +70,7 @@ def generate(model, generation_config=None, **kwargs):
                 tts_enh_cnt[id] += 1
                 if first_vis_scores[0, id, 0] < 0:
                     first_vis_scores[:, id, :] = attn_vis_scores[:, id, :].clone()
-                tts_enh_ratio[:, id, :] = tts_enh_ratio[:, id, :] * (1 + tts_beta * torch.clamp(attn_vis_scores[:, id, :] / last_vis_scores[:, id, :], min=0, max=1))
+                tts_enh_ratio[:, id, :] = tts_enh_ratio[:, id, :] * (1 + tts_beta * torch.clamp((last_vis_scores[:, id, :] - attn_vis_scores[:, id, :]) / first_vis_scores[:, id, :], min=0, max=1))
                 last_vis_scores[:, id, :] = attn_vis_scores[:, id, :].clone()
 
         attention_mask = inputs["attention_mask"]
