@@ -55,7 +55,7 @@ def generate(model, generation_config=None, **kwargs):
             # last_vis_scores = attn_vis_scores.clone()
             # last_vis_scores = - torch.ones_like(attn_vis_scores, dtype=attn_vis_scores.dtype, device=attn_vis_scores.device)  # l, B, 1
             # first_vis_scores = - torch.ones_like(attn_vis_scores, dtype=attn_vis_scores.dtype, device=attn_vis_scores.device)  # l, B, 1
-            tts_enh_ratio = torch.zeros(inputs["input_ids"].size(0), dtype=torch.int, device=model.device)
+            tts_enh_ratio = torch.zeros(inputs["input_ids"].size(0), dtype=torch.float32, device=model.device)
             tts_enh_cnt = torch.zeros(inputs["input_ids"].size(0), dtype=torch.int, device=model.device)
 
         logits = outputs.logits
