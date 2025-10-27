@@ -4,6 +4,7 @@ import torch.nn.functional as F
 from torch import nn
 from typing import Optional, Unpack, Union
 from transformers.utils import TransformersKwargs
+from transformers.utils.generic import check_model_inputs
 from transformers.cache_utils import Cache, DynamicCache
 from transformers.modeling_flash_attention_utils import FlashAttentionKwargs
 from transformers.models.qwen3.configuration_qwen3 import Qwen3Config
@@ -21,6 +22,7 @@ class AdaptQwen3Model4InternVL35(Qwen3Model):
         super().__init__(config)
         self.alpha = alpha
 
+    @check_model_inputs
     def forward(
         self,
         input_ids: Optional[torch.LongTensor] = None,
@@ -104,6 +106,7 @@ class AdaptQwen3Model4InternVL35(Qwen3Model):
                 cache_position=cache_position,
                 position_embeddings=position_embeddings,
                 prob_gap=prob_gap,
+                no_image=False,
                 **kwargs,
             )
 
@@ -115,6 +118,7 @@ class AdaptQwen3Model4InternVL35(Qwen3Model):
                 cache_position=cache_position,
                 position_embeddings=position_embeddings_cd,
                 prob_gap=None,
+                no_image=True,
                 **kwargs,
             )
 
@@ -168,27 +172,29 @@ class AttnAdapter4InternVL35(Qwen3Attention):
 
         sys_lens = kwargs.get("system_prompt_length").tolist()
         img_lens = kwargs.get("image_prompt_length").tolist()
-        prob_gap = kwargs.get("prob_gap") 
+        no_image = kwargs.get("no_image")   
+        prob_gap = kwargs.get("prob_gap")
 
-        if q_len != 1:
-            for id, (sys_len, img_len) in enumerate(zip(sys_lens, img_lens)):
-                gap_weight = 0 if prob_gap is None else prob_gap[id]
-                seq_length = attn_weights.size(-2)
-                attn_weights[id, :, sys_len+img_len:seq_length-1, sys_len:sys_len+img_len] *= 1 + self.global_enh
-                attn_weights[id, :, -1, sys_len:sys_len+img_len] *= 1 + self.global_enh * gap_weight
-        else:
-            for id, (sys_len, img_len) in enumerate(zip(sys_lens, img_lens)):
-                gap_weight = 0 if prob_gap is None else prob_gap[id]
-                attn_weights[id, :, :, sys_len:sys_len+img_len] *= 1 + self.global_enh * gap_weight
-            curr_attn_vis_scores = kwargs.get("curr_attn_vis_scores")
-            if curr_attn_vis_scores is not None:
-                attn_weights_temp = attn_weights + attention_mask
-                attn_weights_temp = nn.functional.softmax(attn_weights_temp, dim=-1, dtype=torch.float32).to(query_states.dtype)
+        if not no_image: 
+            if q_len != 1:
                 for id, (sys_len, img_len) in enumerate(zip(sys_lens, img_lens)):
-                    attn_weights_temp_id = attn_weights_temp[id, :, :, sys_len:sys_len+img_len].sum(-1)  # H, 1
-                    drop_rate = torch.clamp(1 - attn_weights_temp_id / curr_attn_vis_scores[self.layer_idx, id, ...], 0)
-                    local_enh = drop_rate * (1 - self.ema_beta)
-                    attn_weights[id, :, :, sys_len:sys_len+img_len] *= 1 + local_enh.unsqueeze(-1)
+                    gap_weight = 0 if prob_gap is None else prob_gap[id]
+                    seq_length = attn_weights.size(-2)
+                    attn_weights[id, :, sys_len+img_len:seq_length-1, sys_len:sys_len+img_len] *= 1 + self.global_enh
+                    attn_weights[id, :, -1, sys_len:sys_len+img_len] *= 1 + self.global_enh * gap_weight
+            else:
+                for id, (sys_len, img_len) in enumerate(zip(sys_lens, img_lens)):
+                    gap_weight = 0 if prob_gap is None else prob_gap[id]
+                    attn_weights[id, :, :, sys_len:sys_len+img_len] *= 1 + self.global_enh * gap_weight
+                curr_attn_vis_scores = kwargs.get("curr_attn_vis_scores")
+                if curr_attn_vis_scores is not None:
+                    attn_weights_temp = attn_weights + attention_mask
+                    attn_weights_temp = nn.functional.softmax(attn_weights_temp, dim=-1, dtype=torch.float32).to(query_states.dtype)
+                    for id, (sys_len, img_len) in enumerate(zip(sys_lens, img_lens)):
+                        attn_weights_temp_id = attn_weights_temp[id, :, :, sys_len:sys_len+img_len].sum(-1)  # H, 1
+                        drop_rate = torch.clamp(1 - attn_weights_temp_id / curr_attn_vis_scores[self.layer_idx, id, ...], 0)
+                        local_enh = drop_rate * (1 - self.ema_beta)
+                        attn_weights[id, :, :, sys_len:sys_len+img_len] *= 1 + local_enh.unsqueeze(-1)
 
         if attention_mask is not None:
             attn_weights = attn_weights + attention_mask
@@ -229,6 +235,7 @@ class AdaptQwen3Model4Qwen3VL(Qwen3VLTextModel):
         super().__init__(config)
         self.alpha = alpha
 
+    @check_model_inputs
     def forward(
         self,
         input_ids: Optional[torch.LongTensor] = None,
@@ -315,6 +322,7 @@ class AdaptQwen3Model4Qwen3VL(Qwen3VLTextModel):
                 cache_position=cache_position,
                 position_embeddings=position_embeddings,
                 prob_gap=prob_gap,
+                no_image=False,
                 **kwargs,
             )
             hidden_states = layer_outputs
@@ -327,6 +335,7 @@ class AdaptQwen3Model4Qwen3VL(Qwen3VLTextModel):
                 cache_position=cache_position,
                 position_embeddings=position_embeddings_cd,
                 prob_gap=None,
+                no_image=True,
                 **kwargs,
             )
             hidden_states_cd = layer_outputs_cd
@@ -393,28 +402,30 @@ class AttnAdapter4Qwen3VL(Qwen3VLTextAttention):
         attn_weights = torch.matmul(query_states, key_states.transpose(2, 3)) / math.sqrt(self.head_dim)
 
         sys_lens = kwargs.get("system_prompt_length").tolist()
-        img_lens = kwargs.get("image_prompt_length").tolist()   
+        img_lens = kwargs.get("image_prompt_length").tolist()
+        no_image = kwargs.get("no_image")   
         prob_gap = kwargs.get("prob_gap")
 
-        if q_len != 1:
-            for id, (sys_len, img_len) in enumerate(zip(sys_lens, img_lens)):
-                gap_weight = 0 if prob_gap is None else prob_gap[id]
-                seq_length = attn_weights.size(-2)
-                attn_weights[id, :, sys_len+img_len:seq_length-1, sys_len:sys_len+img_len] *= 1 + self.global_enh
-                attn_weights[id, :, -1, sys_len:sys_len+img_len] *= 1 + self.global_enh * gap_weight
-        else:
-            for id, (sys_len, img_len) in enumerate(zip(sys_lens, img_lens)):
-                gap_weight = 0 if prob_gap is None else prob_gap[id]
-                attn_weights[id, :, :, sys_len:sys_len+img_len] *= 1 + self.global_enh * gap_weight
-            curr_attn_vis_scores = kwargs.get("curr_attn_vis_scores")
-            if curr_attn_vis_scores is not None:
-                attn_weights_temp = attn_weights + attention_mask
-                attn_weights_temp = nn.functional.softmax(attn_weights_temp, dim=-1, dtype=torch.float32).to(query_states.dtype)
+        if not no_image:
+            if q_len != 1:
                 for id, (sys_len, img_len) in enumerate(zip(sys_lens, img_lens)):
-                    attn_weights_temp_id = attn_weights_temp[id, :, :, sys_len:sys_len+img_len].sum(-1)  # H, 1
-                    drop_rate = torch.clamp(1 - attn_weights_temp_id / curr_attn_vis_scores[self.layer_idx, id, ...], 0)
-                    local_enh = drop_rate * (1 - self.ema_beta)
-                    attn_weights[id, :, :, sys_len:sys_len+img_len] *= 1 + local_enh.unsqueeze(-1)
+                    gap_weight = 0 if prob_gap is None else prob_gap[id]
+                    seq_length = attn_weights.size(-2)
+                    attn_weights[id, :, sys_len+img_len:seq_length-1, sys_len:sys_len+img_len] *= 1 + self.global_enh
+                    attn_weights[id, :, -1, sys_len:sys_len+img_len] *= 1 + self.global_enh * gap_weight
+            else:
+                for id, (sys_len, img_len) in enumerate(zip(sys_lens, img_lens)):
+                    gap_weight = 0 if prob_gap is None else prob_gap[id]
+                    attn_weights[id, :, :, sys_len:sys_len+img_len] *= 1 + self.global_enh * gap_weight
+                curr_attn_vis_scores = kwargs.get("curr_attn_vis_scores")
+                if curr_attn_vis_scores is not None:
+                    attn_weights_temp = attn_weights + attention_mask
+                    attn_weights_temp = nn.functional.softmax(attn_weights_temp, dim=-1, dtype=torch.float32).to(query_states.dtype)
+                    for id, (sys_len, img_len) in enumerate(zip(sys_lens, img_lens)):
+                        attn_weights_temp_id = attn_weights_temp[id, :, :, sys_len:sys_len+img_len].sum(-1)  # H, 1
+                        drop_rate = torch.clamp(1 - attn_weights_temp_id / curr_attn_vis_scores[self.layer_idx, id, ...], 0)
+                        local_enh = drop_rate * (1 - self.ema_beta)
+                        attn_weights[id, :, :, sys_len:sys_len+img_len] *= 1 + local_enh.unsqueeze(-1)
         
         if attention_mask is not None:
             attn_weights = attn_weights + attention_mask
