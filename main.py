@@ -2,6 +2,8 @@ from omegaconf import OmegaConf
 from data.phd import *
 from data.mmstar import *
 from data.mme import *
+from data.pope import *
+
 from transformers import AutoProcessor, AutoModelForImageTextToText, set_seed
 from decoding import generate_completion_ids
 
@@ -25,6 +27,9 @@ def chat(samples, args, think=False, **kwargs):
         messages.extend(sample_messages)
     elif args.dataset == "MME":  
         sample_messages = process_mme_sample_messages(samples, think=think)
+        messages.extend(sample_messages)
+    elif args.dataset == "POPE":
+        sample_messages = process_pope_sample_messages(samples, think=think)
         messages.extend(sample_messages)
 
     with torch.no_grad():
@@ -133,7 +138,7 @@ def main(args, config):
                             result = {"id": (start + sid) * 2 + id, "sid": start + sid + id // 2, "type": "yes", "answer": answer, "response": output}
                             if id % 2:
                                 result["type"] = "no"
-                        elif args.dataset in ["MMStar", "MME"]:
+                        elif args.dataset in ["MMStar", "MME", "POPE"]:
                             result = {"id": sid + id, "category": subset[sid+id]["category"], "gold": subset[sid+id]["answer"], "answer": answer, "response": output}
                         file.write(json.dumps(result) + '\n')
 
@@ -172,7 +177,7 @@ def main(args, config):
 def init():
     parser = ArgumentParser()
     parser.add_argument("--method", type=str, default="vluh")
-    parser.add_argument("--dataset", type=str, default="PhD")
+    parser.add_argument("--dataset", type=str, default="PhD", choices=["PhD", "MMStar", "MME", "POPE"])
     parser.add_argument("--config", type=str, default="config")
     parser.add_argument("--vlm", type=str, default="internvl35", choices=["internvl35", "qwen3vl"])
     parser.add_argument("--size", type=str, default="4b", choices=["4b", "8b"])
@@ -203,6 +208,8 @@ def init():
             subset = get_mmstar_dataset(data_root)
         elif args.dataset == "MME":
             subset = get_mme_dataset(data_root)
+        elif args.dataset == "POPE":
+            subset = get_pope_dataset(data_root)
 
         attn_implementation = "flash_attention_2"
         if args.method in ["vluh", "vaf", "opera"]:
