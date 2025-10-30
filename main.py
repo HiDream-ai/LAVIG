@@ -1,5 +1,7 @@
 from omegaconf import OmegaConf
 from data.phd import *
+from data.mmstar import *
+from data.mme import *
 from transformers import AutoProcessor, AutoModelForImageTextToText, set_seed
 from decoding import generate_completion_ids
 
@@ -12,16 +14,23 @@ from tqdm import tqdm
 from argparse import ArgumentParser
 
 
-def chat(samples, model, processor, method="greedy", think=False, **kwargs):
+def chat(samples, args, think=False, **kwargs):
     messages = []
-    for sample in samples:
-        sample_messages = process_phd_sample_pair_messages(sample, think=think)
+    if args.dataset == "PhD":
+        for sample in samples:
+            sample_messages = process_phd_sample_pair_messages(sample, think=think)
+            messages.extend(sample_messages)
+    elif args.dataset == "MMStar":  
+        sample_messages = process_mmstar_sample_messages(samples, think=think)
+        messages.extend(sample_messages)
+    elif args.dataset == "MME":  
+        sample_messages = process_mme_sample_messages(samples, think=think)
         messages.extend(sample_messages)
 
     with torch.no_grad():
-        completion_ids = generate_completion_ids(model, processor, method, messages, **kwargs)
+        completion_ids = generate_completion_ids(args.model, args.processor, args.method, messages, **kwargs)
     
-    decoded_outputs = processor.batch_decode(
+    decoded_outputs = args.processor.batch_decode(
         completion_ids, 
         skip_special_tokens=True
     )
@@ -101,41 +110,65 @@ def main(args, config):
         think = False
     ensure_dirs(save_path_root)
 
-    save_path = f"{save_path_root}/ccs-{args.method}{args.save_suffix}.jsonl"
+    save_file = f"{args.method}{args.save_suffix}.jsonl"
+    if args.dataset == "PhD":
+        save_file = "ccs-" + save_file
+    save_path = f"{save_path_root}/{save_file}"
 
     # inference
     if not args.eval:
-        if args.end == -1:
-            subset = args.subset[start:]
-        else:
-            subset = args.subset[start:end]
+        subset = args.subset
+        if args.dataset == "PhD": 
+            if args.end == -1:
+                subset = subset[start:]
+            else:
+                subset = subset[start:end]
         if args.cover or not os.path.exists(save_path):
             with open(save_path, "w") as file:
                 for sid in tqdm(range(0, len(subset), batch)):
-                    outputs = chat(subset[sid : min(sid+batch, len(subset))], model=args.model, processor=args.processor, method=args.method, think=think, **kwargs)
+                    outputs = chat(subset[sid : min(sid+batch, len(subset))], args, think=think, **kwargs)
                     for id, output in enumerate(outputs):
                         answer = output.lower().split("</think>")[-1].strip("\n")
-                        result = {"id": (start + sid) * 2 + id, "sid": start + sid + id // 2, "type": "yes", "answer": answer, "response": output}
-                        if id % 2:
-                            result["type"] = "no"
+                        if args.dataset == "PhD":
+                            result = {"id": (start + sid) * 2 + id, "sid": start + sid + id // 2, "type": "yes", "answer": answer, "response": output}
+                            if id % 2:
+                                result["type"] = "no"
+                        elif args.dataset in ["MMStar", "MME"]:
+                            result = {"id": sid + id, "category": subset[sid+id]["category"], "gold": subset[sid+id]["answer"], "answer": answer, "response": output}
                         file.write(json.dumps(result) + '\n')
 
     # evaluation
-    acc = 0
     with open(save_path, "r") as file:
         results = [json.loads(line) for line in file.readlines()]
-        if args.end == -1:
-            results = results[start*2:]
+        if args.dataset == "PhD":
+            acc = 0
+            if args.end == -1:
+                results = results[start*2:]
+            else:
+                results = results[start*2:end*2]
+            for item in results:
+                answer = item["response"].lower().split("</think>")[-1].strip("\n")
+                if answer.split(item["type"])[0] == "":
+                    acc += 1
+            print(f"{acc}, {len(results)}, {(acc/len(results)):.6f}")
         else:
-            results = results[start*2:end*2]
-        for item in results:
-            answer = item["response"].lower().split("</think>")[-1].strip("\n")
-            if answer.split(item["type"])[0] == "":
-                acc += 1
+            acc = {"overall": 0.0}
+            cnt = {"overall": 0}
+            for item in results:
+                if item["gold"].lower().strip() == item["answer"].lower().strip():
+                    acc["overall"] += 1.0
+                    cnt["overall"] += 1
+                    cate = item["category"]
+                    if cate not in acc:
+                        acc[cate] = 1.0
+                        cnt[cate] = 1
+                    else:
+                        acc[cate] += 1.0
+                        cnt[cate] += 1
+            for key in acc:
+                print(f"{key}: {(acc[key]/cnt[key]):.6f}")
     
-    print(acc, len(results), acc / len(results))
-
-
+    
 def init():
     parser = ArgumentParser()
     parser.add_argument("--method", type=str, default="vluh")
@@ -162,11 +195,14 @@ def init():
     set_overall_seed(args.seed)
 
     if not args.eval:
-        data_root = os.path.join(config["dataset"]["path_root"], args.dataset)
+        data_root = config["dataset"][args.dataset]
 
         if args.dataset == "PhD":
-            _, _, _, phd_ccs = get_phd_dataset(data_root)
-            subset = phd_ccs
+            subset = get_phd_dataset(data_root)
+        elif args.dataset == "MMStar":
+            subset = get_mmstar_dataset(data_root)
+        elif args.dataset == "MME":
+            subset = get_mme_dataset(data_root)
 
         attn_implementation = "flash_attention_2"
         if args.method in ["vluh", "vaf", "opera"]:

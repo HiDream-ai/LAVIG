@@ -1,5 +1,7 @@
 dataset:
-  path_root: ./datasets
+  PhD: ./datasets/PhD
+  MMStar: ./datasets/MMStar
+  MME: ./datasets/MME
 
 model:
   internvl35:
