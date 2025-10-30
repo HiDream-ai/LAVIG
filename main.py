@@ -80,12 +80,11 @@ def main(args, config):
    
     if args.method == "vluh":
         kwargs = config["vluh"]
+        kwargs["global_enh"] = args.enh
+        kwargs["alpha"] = args.alpha
     else:
         kwargs = config["baselines"][args.method]
     batch = args.batch
-
-    config["global_enh"] = args.enh
-    config["alpha"] = args.alpha
 
     renew_model(args, kwargs)
     start = args.start
@@ -157,13 +156,17 @@ def init():
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--save_suffix", type=str, default="")
     args = parser.parse_args() 
+    print(args)
 
     config = OmegaConf.load(f"{args.config}.yaml")
     set_overall_seed(args.seed)
 
     if not args.eval:
         data_root = os.path.join(config["dataset"]["path_root"], args.dataset)
-        phd_base, phd_sec, phd_icc, phd_ccs = get_phd_dataset(data_root)
+
+        if args.dataset == "PhD":
+            _, _, _, phd_ccs = get_phd_dataset(data_root)
+            subset = phd_ccs
 
         attn_implementation = "flash_attention_2"
         if args.method in ["vluh", "vaf", "opera"]:
@@ -183,8 +186,7 @@ def init():
             device_map="auto",
             attn_implementation=attn_implementation,
             dtype=torch.bfloat16
-        )
-        subset = phd_ccs
+        )        
 
         args.model = model
         args.processor = processor
