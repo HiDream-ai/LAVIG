@@ -19,9 +19,6 @@ model:
 
 vluh:
   max_new_tokens: 2048
-  global_enh: 0.1
-  alpha: 0.5
-  tts_beta: 0.05
   custom_generate: ./vluh
 
 baselines:

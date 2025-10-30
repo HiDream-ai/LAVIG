@@ -84,6 +84,9 @@ def main(args, config):
         kwargs = config["baselines"][args.method]
     batch = args.batch
 
+    config["global_enh"] = args.enh
+    config["alpha"] = args.alpha
+
     renew_model(args, kwargs)
     start = args.start
     end = args.end
@@ -141,6 +144,10 @@ def init():
     parser.add_argument("--config", type=str, default="config")
     parser.add_argument("--vlm", type=str, default="internvl35", choices=["internvl35", "qwen3vl"])
     parser.add_argument("--size", type=str, default="4b", choices=["4b", "8b"])
+
+    parser.add_argument("--enh", type=float, default=0.05)
+    parser.add_argument("--alpha", type=float, default=1.0)
+
     parser.add_argument("--batch", type=int, default=8)
     parser.add_argument("--eval", action="store_true")
     parser.add_argument("--think", action="store_true")
