@@ -1,8 +1,13 @@
 from datasets import load_dataset
 
 
-def get_pope_dataset(root):
-    data = load_dataset(root)["test"]
+def get_pope_dataset(root, start=0, end=-1):
+    split = "test"
+    if end == -1:
+        split = f"test[{start}:]"
+    else:
+        split = f"test[{start}:{end}]"
+    data = load_dataset(root, split=split)
 
     return data
 

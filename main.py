@@ -139,7 +139,7 @@ def main(args, config):
                             if id % 2:
                                 result["type"] = "no"
                         elif args.dataset in ["MMStar", "MME", "POPE"]:
-                            result = {"id": sid + id, "category": subset[sid+id]["category"], "gold": subset[sid+id]["answer"], "answer": answer, "response": output}
+                            result = {"id": start+sid+id, "category": subset[sid+id]["category"], "gold": subset[sid+id]["answer"], "answer": answer, "response": output}
                         file.write(json.dumps(result) + '\n')
 
     # evaluation
@@ -160,16 +160,17 @@ def main(args, config):
             acc = {"overall": 0.0}
             cnt = {"overall": 0}
             for item in results:
-                if item["gold"].lower().strip() == item["answer"].lower().strip():
+                gold = item["gold"].lower().strip()
+                answer = item["answer"].lower().strip()
+                cnt["overall"] += 1
+                cate = item["category"]
+                if cate not in acc:
+                    acc[cate] = 0.0
+                    cnt[cate] = 0
+                cnt[cate] += 1
+                if answer.split(gold)[0] == "":
                     acc["overall"] += 1.0
-                    cnt["overall"] += 1
-                    cate = item["category"]
-                    if cate not in acc:
-                        acc[cate] = 1.0
-                        cnt[cate] = 1
-                    else:
-                        acc[cate] += 1.0
-                        cnt[cate] += 1
+                    acc[cate] += 1.0
             for key in acc:
                 print(f"{key}: {(acc[key]/cnt[key]):.6f}")
     
@@ -205,11 +206,11 @@ def init():
         if args.dataset == "PhD":
             subset = get_phd_dataset(data_root)
         elif args.dataset == "MMStar":
-            subset = get_mmstar_dataset(data_root)
+            subset = get_mmstar_dataset(data_root, args.start, args.end)
         elif args.dataset == "MME":
-            subset = get_mme_dataset(data_root)
+            subset = get_mme_dataset(data_root, args.start, args.end)
         elif args.dataset == "POPE":
-            subset = get_pope_dataset(data_root)
+            subset = get_pope_dataset(data_root, args.start, args.end)
 
         attn_implementation = "flash_attention_2"
         if args.method in ["vluh", "vaf", "opera"]:

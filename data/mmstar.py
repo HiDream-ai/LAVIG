@@ -1,8 +1,13 @@
 from datasets import load_dataset
 
 
-def get_mmstar_dataset(root):
-    data = load_dataset(root)["val"]
+def get_mmstar_dataset(root, start=0, end=-1):
+    split = "val"
+    if end == -1:
+        split = f"val[{start}:]"
+    else:
+        split = f"val[{start}:{end}]"
+    data = load_dataset(root, split=split)
 
     return data
 
