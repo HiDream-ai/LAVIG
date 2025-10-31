@@ -162,6 +162,10 @@ def main(args, config):
         else:
             acc = {"overall": 0.0}
             cnt = {"overall": 0}
+            if args.end == -1:
+                results = results[start:]
+            else:
+                results = results[start:end]
             for item in results:
                 gold = item["gold"].lower().strip()
                 answer = item["answer"].lower().strip()
