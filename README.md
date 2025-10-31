@@ -1,0 +1,50 @@
+## VLUH
+
+### Preparing Environments
+
+Install conda environments:
+
+```
+conda create -n vluh python=3.12 -y
+conda activate vluh
+pip install torch==2.7.1
+pip install -r requirements.txt
+```
+
+Download `flash-attn` from official releases and install it locally:
+
+```
+pip install flash_attn-2.8.0.post2+cu12torch2.7cxx11abiTRUE-cp312-cp312-linux_x86_64.whl
+```
+
+### Preparing Datasets & Models
+
+Download datasets into `./datas` and LVLM models into `./models`.
+
+### LVLM Inference
+
+Running the main script:
+
+```
+python main.py
+```
+
+Do not forget to localize the arguments:
+
+```
+--method        # Inference method
+--dataset       # Inference dataset
+--config        # Configuration File
+--vlm           # Base LVLM
+--size          # LVLM size
+--enh           # VLUH enh, only when method="vluh"
+--alpha         # VLUH alpha, only when method="vluh"
+--batch         # Inference batch size
+--eval          # Evaluate the generation file without inference
+--think         # Thinking mode
+--start         # Dataset starting sample ID
+--end           # Dataset ending sample ID
+--cover         # Cover the generation file with new generation
+--seed          # Random seed
+--save_suffix   # Suffix of the generation file
+```

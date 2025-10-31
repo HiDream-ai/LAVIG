@@ -1,8 +1,8 @@
 dataset:
-  PhD: ./datasets/PhD
-  MMStar: ./datasets/MMStar
-  MME: ./datasets/MME
-  POPE: ./datasets/POPE
+  PhD: ./datas/PhD
+  MMStar: ./datas/MMStar
+  MME: ./datas/MME
+  POPE: ./datas/POPE
 
 model:
   internvl35:
