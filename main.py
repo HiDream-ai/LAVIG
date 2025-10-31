@@ -58,7 +58,10 @@ def set_overall_seed(SEED):
 def ensure_dirs(*dirs):
     for dir in dirs:
         if not os.path.exists(dir):
-            os.makedirs(dir)
+            try:
+                os.makedirs(dir)
+            except Exception:
+                pass
 
 def renew_model(args, kwargs):
     if not args.eval:
@@ -171,6 +174,7 @@ def main(args, config):
                 if answer.split(gold)[0] == "":
                     acc["overall"] += 1.0
                     acc[cate] += 1.0
+            print(f"COUNT: {cnt["overall"]}")
             for key in acc:
                 print(f"{key}: {(acc[key]/cnt[key]):.6f}")
     
