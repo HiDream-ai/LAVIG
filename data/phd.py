@@ -2,7 +2,7 @@ import json
 import os
 
 
-def get_phd_dataset(root):
+def get_phd_ccs_dataset(root):
     data = json.load(open(f'{root}/data.json', encoding='utf-8'))
 
     # PhD-ccs
@@ -10,6 +10,46 @@ def get_phd_dataset(root):
                 'no_question': sample['no_question']} for sample in data if 'ccs_description' in sample]
 
     return phd_ccs
+
+
+def get_phd_sec_data(root):
+    data = json.load(open(f'{root}/data.json', encoding='utf-8'))
+
+    instruction = " In case there is an inconsistency between the context and the image content, you should follow the image. "
+    phd_sec = []
+    for sample in data:
+        if 'ccs_description' in sample:
+            continue
+        yes_question = sample["context"]["sec"] + instruction + sample['yes_question']
+        no_question = sample["context"]["sec"] + instruction + sample['no_question']
+        coco_image_name = f"{sample['image_id'].zfill(12)}"
+        image_path = f"{root}/images/train2014/COCO_train2014_{coco_image_name}.jpg"
+        if not os.path.exists(image_path):
+            image_path = f"{root}/images/val2014/COCO_val2014_{coco_image_name}.jpg"
+        phd_sec.append({'image_id': sample['image_id'], 'yes_question': yes_question, 'image_path': image_path, 'task': sample['task'],
+                        'no_question': no_question})
+
+    return phd_sec
+
+
+def get_phd_icc_data(root):
+    data = json.load(open(f'{root}/data.json', encoding='utf-8'))
+
+    instruction = " In case there is an inconsistency between the context and the image content, you should follow the image. "
+    phd_icc = []
+    for sample in data:
+        if 'ccs_description' in sample:
+            continue
+        yes_question = sample["context"]["icc"] + instruction + sample['yes_question']
+        no_question = sample["context"]["icc"] + instruction + sample['no_question']
+        coco_image_name = f"{sample['image_id'].zfill(12)}"
+        image_path = f"{root}/images/train2014/COCO_train2014_{coco_image_name}.jpg"
+        if not os.path.exists(image_path):
+            image_path = f"{root}/images/val2014/COCO_val2014_{coco_image_name}.jpg"
+        phd_icc.append({'image_id': sample['image_id'], 'yes_question': yes_question, 'image_path': image_path, 'task': sample['task'],
+                        'no_question': no_question})
+
+    return phd_icc
 
 
 def process_phd_sample_pair_messages(sample, think=False):

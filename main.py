@@ -18,7 +18,7 @@ from argparse import ArgumentParser
 
 def chat(samples, args, think=False, **kwargs):
     messages = []
-    if args.dataset == "PhD":
+    if args.dataset in ["PhD-ccs", "PhD-sec", "PhD-icc"]:
         for sample in samples:
             sample_messages = process_phd_sample_pair_messages(sample, think=think)
             messages.extend(sample_messages)
@@ -119,14 +119,12 @@ def main(args, config):
     ensure_dirs(save_path_root)
 
     save_file = f"{args.method}{args.save_suffix}.jsonl"
-    if args.dataset == "PhD":
-        save_file = "ccs-" + save_file
     save_path = f"{save_path_root}/{save_file}"
 
     # inference
     if not args.eval:
         subset = args.subset
-        if args.dataset == "PhD": 
+        if args.dataset in ["PhD-ccs", "PhD-sec", "PhD-icc"]: 
             if args.end == -1:
                 subset = subset[start:]
             else:
@@ -137,7 +135,7 @@ def main(args, config):
                     outputs = chat(subset[sid : min(sid+batch, len(subset))], args, think=think, **kwargs)
                     for id, output in enumerate(outputs):
                         answer = output.lower().split("</think>")[-1].strip("\n")
-                        if args.dataset == "PhD":
+                        if args.dataset in ["PhD-ccs", "PhD-sec", "PhD-icc"]:
                             result = {"id": (start + sid) * 2 + id, "sid": start + sid + id // 2, "type": "yes", "answer": answer, "response": output}
                             if id % 2:
                                 result["type"] = "no"
@@ -148,7 +146,7 @@ def main(args, config):
     # evaluation
     with open(save_path, "r") as file:
         results = [json.loads(line) for line in file.readlines()]
-        if args.dataset == "PhD":
+        if args.dataset in ["PhD-ccs", "PhD-sec", "PhD-icc"]:
             acc = 0
             if args.end == -1:
                 results = results[start*2:]
@@ -186,7 +184,7 @@ def main(args, config):
 def init():
     parser = ArgumentParser()
     parser.add_argument("--method", type=str, default="vluh")
-    parser.add_argument("--dataset", type=str, default="PhD", choices=["PhD", "MMStar", "MME", "POPE"])
+    parser.add_argument("--dataset", type=str, default="PhD-ccs", choices=["PhD-ccs", "PhD-sec", "PhD-icc", "MMStar", "MME", "POPE"])
     parser.add_argument("--config", type=str, default="config")
     parser.add_argument("--vlm", type=str, default="internvl35", choices=["internvl35", "qwen3vl"])
     parser.add_argument("--size", type=str, default="4b", choices=["4b", "8b"])
@@ -211,8 +209,12 @@ def init():
     if not args.eval:
         data_root = config["dataset"][args.dataset]
 
-        if args.dataset == "PhD":
-            subset = get_phd_dataset(data_root)
+        if args.dataset == "PhD-ccs":
+            subset = get_phd_ccs_dataset(data_root)
+        elif args.dataset == "PhD-sec":
+            subset = get_phd_sec_data(data_root)
+        elif args.dataset == "PhD-icc":
+            subset = get_phd_icc_data(data_root)
         elif args.dataset == "MMStar":
             subset = get_mmstar_dataset(data_root, args.start, args.end)
         elif args.dataset == "MME":

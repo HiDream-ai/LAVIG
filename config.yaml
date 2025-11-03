@@ -1,5 +1,7 @@
 dataset:
-  PhD: ./datas/PhD
+  PhD-ccs: ./datas/PhD
+  PhD-sec: ./datas/PhD
+  PhD-icc: ./datas/PhD
   MMStar: ./datas/MMStar
   MME: ./datas/MME
   POPE: ./datas/POPE
