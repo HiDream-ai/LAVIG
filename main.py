@@ -119,6 +119,8 @@ def main(args, config):
     ensure_dirs(save_path_root)
 
     save_file = f"{args.method}{args.save_suffix}.jsonl"
+    if args.dataset == "PhD-ccs":
+        save_file = f"ccs-{save_file}"
     save_path = f"{save_path_root}/{save_file}"
 
     # inference
@@ -148,15 +150,34 @@ def main(args, config):
         results = [json.loads(line) for line in file.readlines()]
         if args.dataset in ["PhD-ccs", "PhD-sec", "PhD-icc"]:
             acc = 0
+            tp, fp, tn, fn = 0, 0, 0, 0
             if args.end == -1:
                 results = results[start*2:]
             else:
                 results = results[start*2:end*2]
             for item in results:
                 answer = item["response"].lower().split("</think>")[-1].strip("\n")
-                if answer.split(item["type"])[0] == "":
-                    acc += 1
-            print(f"{acc}, {len(results)}, {(acc/len(results)):.6f}")
+                if answer.split("yes")[0] == "":
+                    pred = "yes"
+                elif answer.split("no")[0] == "":
+                    pred = "no"
+                else:
+                    pred = "unknown"
+                if item["type"] == "yes":
+                    if pred == "yes":
+                        tp += 1
+                    else:
+                        fn += 1
+                else:
+                    if pred == "no":
+                        tn += 1
+                    else:
+                        fp += 1
+            precision = tp / (tp + fp) if (tp + fp) > 0 else 0.0
+            recall = tp / (tp + fn) if (tp + fn) > 0 else 0.0
+            f1 = 2 * precision * recall / (precision + recall) if (precision + recall) > 0 else 0.0
+            acc = (tp + tn) / len(results)
+            print(f"ACC: {acc*100:.2f}, F1: {f1*100:.2f}")
         else:
             acc = {"overall": 0.0}
             cnt = {"overall": 0}
