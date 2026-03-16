@@ -40,21 +40,7 @@ def generate(model, generation_config=None, **kwargs):
             use_cache=True
         )
 
-        # attentions = outputs.attentions    # l, [B, H, 1, KV]
-        # attn_vis_mask = (output_ids == image_token_id)
-        # attn_vis_mask = attn_vis_mask[:, None, None, :]
-        # attn_vis_scores = []
-        # for attention in attentions:
-        #     attn_vis_score = (attention[..., -1:, :attn_vis_mask.size(-1)] * attn_vis_mask).sum(dim=-1)
-        #     attn_vis_scores.append(attn_vis_score)
-        # attn_vis_scores = torch.stack(attn_vis_scores, dim=0).mean(-2)  # l, B, 1
-        # del attentions
-
         if tts_enh_ratio is None:
-            # tts_enh_ratio = torch.ones_like(attn_vis_scores, dtype=attn_vis_scores.dtype, device=attn_vis_scores.device)  # l, B, 1
-            # last_vis_scores = attn_vis_scores.clone()
-            # last_vis_scores = - torch.ones_like(attn_vis_scores, dtype=attn_vis_scores.dtype, device=attn_vis_scores.device)  # l, B, 1
-            # first_vis_scores = - torch.ones_like(attn_vis_scores, dtype=attn_vis_scores.dtype, device=attn_vis_scores.device)  # l, B, 1
             tts_enh_ratio = torch.zeros(inputs["input_ids"].size(0), dtype=torch.float32, device=model.device)
             tts_enh_cnt = torch.zeros(inputs["input_ids"].size(0), dtype=torch.int, device=model.device)
 
@@ -70,11 +56,6 @@ def generate(model, generation_config=None, **kwargs):
             if next_tokens[id, 0] == eos_dot_token_id:
                 tts_enh_ratio[id] += tts_beta * (0.5 ** tts_enh_cnt[id])
                 tts_enh_cnt[id] += 1
-                # if first_vis_scores[0, id, 0] < 0:
-                #     first_vis_scores[:, id, :] = attn_vis_scores[:, id, :].clone()
-                # tts_enh_ratio[:, id, :] = tts_enh_ratio[:, id, :] * (1 + tts_beta * torch.clamp((last_vis_scores[:, id, :] - attn_vis_scores[:, id, :]) / first_vis_scores[:, id, :], min=0, max=1))
-                # tts_enh_ratio[:, id, :] = tts_enh_ratio[:, id, :] * (1 + tts_beta)
-                # last_vis_scores[:, id, :] = attn_vis_scores[:, id, :].clone()
 
         attention_mask = inputs["attention_mask"]
         attention_mask = torch.cat([
@@ -86,7 +67,6 @@ def generate(model, generation_config=None, **kwargs):
         output_ids = torch.cat((output_ids, next_tokens), dim=-1)
             
         cur_length += 1
-        # output_attentions = True
 
         if finished_mask.all():
             break

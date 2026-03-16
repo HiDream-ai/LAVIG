@@ -173,7 +173,6 @@ class AttnAdapter4InternVL35(Qwen3Attention):
         img_lens = kwargs.get("image_prompt_length").tolist()
         no_image = kwargs.get("no_image")   
         prob_gap = kwargs.get("prob_gap")
-        # tts_enh_ratio = kwargs.get("tts_enh_ratio")
 
         if not no_image:
             if q_len != 1:
@@ -186,8 +185,6 @@ class AttnAdapter4InternVL35(Qwen3Attention):
                 for id, (sys_len, img_len) in enumerate(zip(sys_lens, img_lens)):
                     gap_weight = 0 if prob_gap is None else prob_gap[id]
                     attn_weights[id, :, :, sys_len:sys_len+img_len] *= 1 + self.global_enh * gap_weight
-                    # if tts_enh_ratio is not None:
-                    #     attn_weights[id, :, :, sys_len:sys_len+img_len] *= 1 + tts_enh_ratio[id].item()
 
         if attention_mask is not None:
             attn_weights = attn_weights + attention_mask
@@ -397,7 +394,6 @@ class AttnAdapter4Qwen3VL(Qwen3VLTextAttention):
         img_lens = kwargs.get("image_prompt_length").tolist()
         no_image = kwargs.get("no_image")   
         prob_gap = kwargs.get("prob_gap")
-        # tts_enh_ratio = kwargs.get("tts_enh_ratio")
 
         if not no_image:
             if q_len != 1:
@@ -410,8 +406,6 @@ class AttnAdapter4Qwen3VL(Qwen3VLTextAttention):
                 for id, (sys_len, img_len) in enumerate(zip(sys_lens, img_lens)):
                     gap_weight = 0 if prob_gap is None else prob_gap[id]
                     attn_weights[id, :, :, sys_len:sys_len+img_len] *= 1 + self.global_enh * gap_weight
-                    # if tts_enh_ratio is not None:
-                    #     attn_weights[id, :, :, sys_len:sys_len+img_len] *= 1 + tts_enh_ratio[id].item()
         
         if attention_mask is not None:
             attn_weights = attn_weights + attention_mask
