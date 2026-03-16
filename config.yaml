@@ -2,8 +2,6 @@ dataset:
   PhD-ccs: ./datas/PhD
   PhD-sec: ./datas/PhD
   PhD-icc: ./datas/PhD
-  MMStar: ./datas/MMStar
-  MME: ./datas/MME
   POPE: ./datas/POPE
 
 model:
@@ -22,7 +20,7 @@ model:
       instruct_path: ./models/Qwen3-VL-8B-Instruct
       thinking_path: ./models/Qwen3-VL-8B-Thinking  
 
-vluh:
+lavig:
   max_new_tokens: 2048
   custom_generate: ./vluh
 
@@ -36,38 +34,3 @@ baselines:
     max_new_tokens: 2048
     top_p: 0.95
     top_k: 0
-  vcd:
-    max_new_tokens: 2048
-    alpha: 1.0
-    beta: 0.1
-    custom_generate: ./baselines/vcd
-  icd:
-    max_new_tokens: 2048
-    alpha: 1.0
-    beta: 0.1
-    custom_generate: ./baselines/icd
-  opera:
-    max_new_tokens: 2048
-    num_beams: 3
-    scale_factor: 50.0
-    threshold: 15
-    num_attention_candicates: 3
-    penalty_weights: 1.0
-    custom_generate: ./baselines/opera
-  vaf:
-    max_new_tokens: 2048
-    alpha: 0.15
-    beta: 0.1
-    layer_lower_bound: 10
-    layer_upper_bound: 16
-    custom_generate: ./baselines/vaf
-  memvr:
-    max_new_tokens: 2048
-    gamma: 0.75
-    uncertainty_n: 10
-    custom_generate: ./baselines/memvr
-  inter:
-    max_new_tokens: 2048
-    beta: 0.1
-    var_k: 1.0
-    custom_generate: ./baselines/inter

@@ -1,12 +1,12 @@
-## VLUH
+## LAVIG
 
 ### Preparing Environments
 
 Install conda environments:
 
 ```
-conda create -n vluh python=3.12 -y
-conda activate vluh
+conda create -n lavig python=3.12 -y
+conda activate lavig
 pip install torch==2.7.1
 pip install -r requirements.txt
 ```
@@ -37,8 +37,8 @@ Do not forget to localize the arguments:
 --config        # Configuration File
 --vlm           # Base LVLM
 --size          # LVLM size
---enh           # VLUH enh, only when method="vluh"
---alpha         # VLUH alpha, only when method="vluh"
+--enh           # LAVIG enh, only when method="lavig"
+--alpha         # LAVIG alpha, only when method="lavig"
 --batch         # Inference batch size
 --eval          # Evaluate the generation file without inference
 --think         # Thinking mode

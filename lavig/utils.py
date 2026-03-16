@@ -173,7 +173,6 @@ class AttnAdapter4InternVL35(Qwen3Attention):
         img_lens = kwargs.get("image_prompt_length").tolist()
         no_image = kwargs.get("no_image")   
         prob_gap = kwargs.get("prob_gap")
-        # tts_enh_ratio = kwargs.get("tts_enh_ratio")
 
         if not no_image:
             if q_len != 1:
@@ -186,8 +185,6 @@ class AttnAdapter4InternVL35(Qwen3Attention):
                 for id, (sys_len, img_len) in enumerate(zip(sys_lens, img_lens)):
                     gap_weight = 0 if prob_gap is None else prob_gap[id]
                     attn_weights[id, :, :, sys_len:sys_len+img_len] *= 1 + self.global_enh * gap_weight
-                    # if tts_enh_ratio is not None:
-                    #     attn_weights[id, :, :, sys_len:sys_len+img_len] *= 1 + tts_enh_ratio[id].item()
 
         if attention_mask is not None:
             attn_weights = attn_weights + attention_mask
@@ -203,7 +200,7 @@ class AttnAdapter4InternVL35(Qwen3Attention):
         return attn_output, attn_weights
 
 
-def vluh_renew_internvl(model, **kwargs):
+def lavig_renew_internvl(model, **kwargs):
     global_enh = kwargs.get("global_enh") if kwargs.get("global_enh") is not None else 0.1
     alpha = kwargs.get("alpha") if kwargs.get("alpha") is not None else 0.5
 
@@ -211,13 +208,13 @@ def vluh_renew_internvl(model, **kwargs):
     llm_adap.load_state_dict(model.model.language_model.state_dict())
     llm_adap.lm_head = model.lm_head
     model.model.language_model = llm_adap
-    print("Successfully Update Qwen3Model for VLUH - InternVL35!")
+    print("Successfully Update Qwen3Model for LAVIG - InternVL35!")
 
     for i, layer in enumerate(model.model.language_model.layers):
         attn_adap = AttnAdapter4InternVL35(layer.self_attn.config, i, global_enh).to(torch.bfloat16).to(model.device)
         attn_adap.load_state_dict(layer.self_attn.state_dict())
         layer.self_attn = attn_adap
-        print(f"Successfully Update Qwen3Attention {i} for VLUH - InternVL35!")
+        print(f"Successfully Update Qwen3Attention {i} for LAVIG - InternVL35!")
             
     return model
 
@@ -397,7 +394,6 @@ class AttnAdapter4Qwen3VL(Qwen3VLTextAttention):
         img_lens = kwargs.get("image_prompt_length").tolist()
         no_image = kwargs.get("no_image")   
         prob_gap = kwargs.get("prob_gap")
-        # tts_enh_ratio = kwargs.get("tts_enh_ratio")
 
         if not no_image:
             if q_len != 1:
@@ -410,8 +406,6 @@ class AttnAdapter4Qwen3VL(Qwen3VLTextAttention):
                 for id, (sys_len, img_len) in enumerate(zip(sys_lens, img_lens)):
                     gap_weight = 0 if prob_gap is None else prob_gap[id]
                     attn_weights[id, :, :, sys_len:sys_len+img_len] *= 1 + self.global_enh * gap_weight
-                    # if tts_enh_ratio is not None:
-                    #     attn_weights[id, :, :, sys_len:sys_len+img_len] *= 1 + tts_enh_ratio[id].item()
         
         if attention_mask is not None:
             attn_weights = attn_weights + attention_mask
@@ -427,7 +421,7 @@ class AttnAdapter4Qwen3VL(Qwen3VLTextAttention):
         return attn_output, attn_weights
     
 
-def vluh_renew_qwenvl(model, **kwargs):
+def lavig_renew_qwenvl(model, **kwargs):
     global_enh = kwargs.get("global_enh") if kwargs.get("global_enh") is not None else 0.1
     alpha = kwargs.get("alpha") if kwargs.get("alpha") is not None else 0.5
 
@@ -435,12 +429,12 @@ def vluh_renew_qwenvl(model, **kwargs):
     llm_adap.load_state_dict(model.model.language_model.state_dict())
     llm_adap.lm_head = model.lm_head
     model.model.language_model = llm_adap
-    print("Successfully Update Qwen3VLTextModel for VLUH - Qwen3VL!")
+    print("Successfully Update Qwen3VLTextModel for LAVIG - Qwen3VL!")
 
     for i, layer in enumerate(model.model.language_model.layers):
         attn_adap = AttnAdapter4Qwen3VL(layer.self_attn.config, i, global_enh).to(torch.bfloat16).to(model.device)
         attn_adap.load_state_dict(layer.self_attn.state_dict())
         layer.self_attn = attn_adap
-        print(f"Successfully Update Qwen3VLTextAttention {i} for VLUH - Qwen3VL!")
+        print(f"Successfully Update Qwen3VLTextAttention {i} for LAVIG - Qwen3VL!")
             
     return model
