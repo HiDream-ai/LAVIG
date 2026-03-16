@@ -27,7 +27,7 @@ def generate(model, generation_config=None, **kwargs):
     tts_enh_ratio = None
 
     while cur_length < max_length:
-        # vluh
+        # lavig
         outputs = model(
             **inputs, 
             cache_position=cache_position, 

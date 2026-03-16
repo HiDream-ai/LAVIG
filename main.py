@@ -1,7 +1,5 @@
 from omegaconf import OmegaConf
 from data.phd import *
-from data.mmstar import *
-from data.mme import *
 from data.pope import *
 
 from transformers import AutoProcessor, AutoModelForImageTextToText, set_seed
@@ -22,13 +20,7 @@ def chat(samples, args, think=False, **kwargs):
         for sample in samples:
             sample_messages = process_phd_sample_pair_messages(sample, think=think)
             messages.extend(sample_messages)
-    elif args.dataset == "MMStar":  
-        sample_messages = process_mmstar_sample_messages(samples, think=think)
-        messages.extend(sample_messages)
-    elif args.dataset == "MME":  
-        sample_messages = process_mme_sample_messages(samples, think=think)
-        messages.extend(sample_messages)
-    elif args.dataset == "POPE":
+    else:
         sample_messages = process_pope_sample_messages(samples, think=think)
         messages.extend(sample_messages)
 
@@ -65,38 +57,22 @@ def ensure_dirs(*dirs):
 
 def renew_model(args, kwargs):
     if not args.eval:
-        if args.method == "vluh":
+        if args.method == "lavig":
             if args.vlm == "internvl35":
-                from vluh.utils import vluh_renew_internvl
-                vluh_renew = vluh_renew_internvl
+                from lavig.utils import lavig_renew_internvl
+                lavig_renew = lavig_renew_internvl
             else:
-                from vluh.utils import vluh_renew_qwenvl
-                vluh_renew = vluh_renew_qwenvl
-            args.model = vluh_renew(args.model, **kwargs)
-        elif args.method == "vaf":
-            if args.vlm == "internvl35":
-                from baselines.vaf.utils import vaf_renew_internvl
-                vaf_renew = vaf_renew_internvl
-            else:
-                from baselines.vaf.utils import vaf_renew_qwenvl
-                vaf_renew = vaf_renew_qwenvl
-            args.model = vaf_renew(args.model, **kwargs)
-        elif args.method == "memvr":
-            if args.vlm == "internvl35":
-                from baselines.memvr.utils import memvr_renew_internvl
-                memvr_renew = memvr_renew_internvl
-            else:
-                from baselines.memvr.utils import memvr_renew_qwenvl
-                memvr_renew = memvr_renew_qwenvl
-            args.model = memvr_renew(args.model, **kwargs)
+                from lavig.utils import lavig_renew_qwenvl
+                lavig_renew = lavig_renew_qwenvl
+            args.model = lavig_renew(args.model, **kwargs)
 
         args.model.eval()
 
 
 def main(args, config):    
    
-    if args.method == "vluh":
-        kwargs = config["vluh"]
+    if args.method == "lavig":
+        kwargs = config["lavig"]
         kwargs["global_enh"] = args.enh
         kwargs["alpha"] = args.alpha
     else:
@@ -141,7 +117,7 @@ def main(args, config):
                             result = {"id": (start + sid) * 2 + id, "sid": start + sid + id // 2, "type": "yes", "answer": answer, "response": output}
                             if id % 2:
                                 result["type"] = "no"
-                        elif args.dataset in ["MMStar", "MME", "POPE"]:
+                        else:
                             result = {"id": start+sid+id, "category": subset[sid+id]["category"], "gold": subset[sid+id]["answer"], "answer": answer, "response": output}
                         file.write(json.dumps(result) + '\n')
 
@@ -204,8 +180,8 @@ def main(args, config):
     
 def init():
     parser = ArgumentParser()
-    parser.add_argument("--method", type=str, default="vluh")
-    parser.add_argument("--dataset", type=str, default="PhD-ccs", choices=["PhD-ccs", "PhD-sec", "PhD-icc", "MMStar", "MME", "POPE"])
+    parser.add_argument("--method", type=str, default="lavig")
+    parser.add_argument("--dataset", type=str, default="PhD-ccs", choices=["PhD-ccs", "PhD-sec", "PhD-icc", "POPE"])
     parser.add_argument("--config", type=str, default="config")
     parser.add_argument("--vlm", type=str, default="internvl35", choices=["internvl35", "qwen3vl"])
     parser.add_argument("--size", type=str, default="4b", choices=["4b", "8b"])
@@ -236,15 +212,11 @@ def init():
             subset = get_phd_sec_data(data_root)
         elif args.dataset == "PhD-icc":
             subset = get_phd_icc_data(data_root)
-        elif args.dataset == "MMStar":
-            subset = get_mmstar_dataset(data_root, args.start, args.end)
-        elif args.dataset == "MME":
-            subset = get_mme_dataset(data_root, args.start, args.end)
         elif args.dataset == "POPE":
             subset = get_pope_dataset(data_root, args.start, args.end)
 
         attn_implementation = "flash_attention_2"
-        if args.method in ["vluh", "vaf", "opera"]:
+        if args.method == "lavig":
             attn_implementation = "eager"
 
         model_config = config["model"][args.vlm][args.size]
