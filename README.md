@@ -2,7 +2,7 @@
 
 This is the official repository of ACM MM 2026 paper: [Beyond the Logits: Mitigating Hallucinations in Multimodal Large Language Models with Layer-Adaptive Visual Guidance](https://dl.acm.org/doi/abs/10.1145/3767308.3835945) 
 
-### Preparing Environments
+## Preparing Environments
 
 Install conda environments:
 
@@ -19,11 +19,11 @@ Download `flash-attn` from official releases and install it locally:
 pip install flash_attn-2.8.0.post2+cu12torch2.7cxx11abiTRUE-cp312-cp312-linux_x86_64.whl
 ```
 
-### Preparing Datasets & Models
+## Preparing Datasets & Models
 
 Download datasets into `./datas` and LVLM models into `./models`.
 
-### LVLM Inference
+## LVLM Inference
 
 Running the main script:
 
@@ -49,4 +49,18 @@ Do not forget to localize the arguments:
 --cover         # Cover the generation file with new generation
 --seed          # Random seed
 --save_suffix   # Suffix of the generation file
+```
+
+## Citation
+
+If you use LAVIG in your research, please cite:
+
+```bibtex
+@inproceedings{mao2026beyond,
+  title={Beyond the Logits: Mitigating Hallucinations in Multimodal Large Language Models with Layer-Adaptive Visual Guidance},
+  author={Mao, Qingyang and Cai, Qi and Li, Yehao and Pan, Yingwei and Cheng, Mingyue and Yao, Ting and Liu, Qi and Mei, Tao},
+  booktitle={Proceedings of the 34th ACM International Conference on Multimedia},
+  pages={7652--7660},
+  year={2026}
+}
 ```
