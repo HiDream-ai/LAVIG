@@ -1,4 +1,6 @@
-## LAVIG
+# LAVIG
+
+This is the official repository of ACM MM 2026 paper: [Beyond the Logits: Mitigating Hallucinations in Multimodal Large Language Models with Layer-Adaptive Visual Guidance](https://dl.acm.org/doi/abs/10.1145/3767308.3835945) 
 
 ### Preparing Environments
 
